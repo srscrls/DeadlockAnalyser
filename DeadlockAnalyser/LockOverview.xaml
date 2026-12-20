@@ -1,0 +1,175 @@
+﻿<UserControl xmlns:local="clr-namespace:DeadlockAnalyser" x:Class="DeadlockAnalyser.LockOverview"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <DataTemplate x:Key="Entry">
+            <Border Loaded="CardLoaded" Unloaded="CardUnloaded" MouseEnter="TraceCard" MouseLeave="TraceCard" Margin="4,3" Padding="7" CornerRadius="5" ToolTip="{Binding Tooltip}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#E3F4EF"/>
+                        <Setter Property="TextElement.Foreground" Value="#11574B"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Setter Property="BorderBrush" Value="#1563AA"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Pending}" Value="True">
+                                <Setter Property="Background" Value="#FFF0DE"/>
+                                <Setter Property="TextElement.Foreground" Value="#884407"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Exchange}" Value="True">
+                                <Setter Property="Background" Value="#F0EAFE"/>
+                                <Setter Property="TextElement.Foreground" Value="#5D368F"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Margin="0,0,8,0">
+                        <Border Background="White" MinWidth="36" CornerRadius="4" Padding="4">
+                            <TextBlock Text="{Binding Mode}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{Binding Reference}" HorizontalAlignment="Center" Margin="0,3,0,0" FontSize="12"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"/>
+                        <TextBlock Text="{Binding PeerSummary}" TextWrapping="Wrap" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PeerSummary}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="3*" MinHeight="105"/>
+            <RowDefinition Height="8"/>
+            <RowDefinition Height="*" MinHeight="68"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,9">
+            <WrapPanel Margin="0,0,0,6">
+                <ComboBox x:Name="PathPicker" Width="232" Padding="6,4" Margin="0,0,14,0" SelectionChanged="SelectPath"/>
+                <Button x:Name="StartButton" IsEnabled="False" Content="Step through" Click="StartWalk"
+                        Background="#12655E" Foreground="White" Padding="12,5" Margin="0,0,12,0"/>
+                <TextBlock VerticalAlignment="Center" x:Name="Headline" Text="Open a deadlock to see who is waiting for whom." FontSize="16" FontWeight="SemiBold"/>
+            </WrapPanel>
+            <Border x:Name="WalkPanel" Visibility="Collapsed" Background="#EBF3FA" Padding="10,7" CornerRadius="5">
+                <StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="BackStep" Content="← Back" Click="MoveStep" Padding="10,4"/>
+                        <TextBlock x:Name="StepNumber" FontWeight="SemiBold" Margin="12,0" VerticalAlignment="Center"/>
+                        <Button x:Name="NextStep" Content="Next →" Click="MoveStep" Padding="10,4"/>
+                        <Button x:Name="CompleteStep" Content="Show full cycle" Click="ShowComplete" Padding="10,4" Margin="12,0"/>
+                        <TextBlock Text="Reconstruction · exact lock order is unknown" VerticalAlignment="Center" FontSize="13"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="Story" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="Legend" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#395469"
+                Text="Follow the arrows from request to owner. Hover over a card to trace its links.   ━━  Held lock     ┄┄  Exchange     ···  Queued request"/>
+        </StackPanel>
+        <DataGrid x:Name="OverviewGrid" Grid.Row="1" RowHeight="NaN" FrozenColumnCount="1" EnableRowVirtualization="False" ScrollViewer.CanContentScroll="False"
+                  HorizontalScrollBarVisibility="Auto" CanUserReorderColumns="False">
+            <DataGrid.Resources>
+                <Style TargetType="DataGridCell">
+                    <Setter Property="Foreground" Value="#19354A"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Background" Value="White"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#DAECFA"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.Resources>
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Worker" Width="144" SortMemberPath="Worker.Process.Spid">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="7,10" ToolTip="{Binding Worker.Process.Id}">
+                                <TextBlock Text="{Binding Session}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Duration}" FontSize="13" Margin="0,4"/>
+                                <TextBlock Text="{Binding Worker.Role}" FontWeight="Bold" Foreground="#B12C3D"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Procedure / SQL" Width="9*" MinWidth="155" SortMemberPath="Procedure">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="6,9">
+                                <TextBlock Text="{Binding DisplayProcedure}" ToolTip="{Binding Procedure}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Preview}" FontFamily="Consolas" FontSize="13" Margin="0,5,0,0"
+                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="51"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Held / owned" Width="10*" MinWidth="190">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <ItemsControl ItemsSource="{Binding Held}" ItemTemplate="{StaticResource Entry}"/>
+                                <TextBlock Margin="8" Foreground="#506677" Text="—">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Held.Length}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="← Waits for" Width="112" CanUserResize="False" CanUserSort="False"/>
+                <DataGridTemplateColumn Header="Requested" Width="12*" MinWidth="190">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <ItemsControl ItemsSource="{Binding Requested}" ItemTemplate="{StaticResource Entry}"/>
+                                <TextBlock Margin="8" Foreground="#506677" Text="—">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Requested.Length}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <local:OverviewArrows Grid.Row="1" x:Name="Arrows" IsHitTestVisible="False"/>
+        <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+        <DockPanel Grid.Row="3" DataContext="{Binding SelectedItem, ElementName=OverviewGrid}">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,3,0,6">
+                <TextBlock FontWeight="SemiBold" Text="Execution stack and input buffer    "/>
+                <TextBlock Text="{Binding Session}" Foreground="#12655E"/>
+            </StackPanel>
+            <TextBox x:Name="FullSql" Text="{Binding Worker.Sql, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
+                     Padding="8" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        </DockPanel>
+    </Grid>
+</UserControl>
