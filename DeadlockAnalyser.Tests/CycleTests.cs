@@ -51,4 +51,22 @@ public class CycleTests
         Assert.That(links, Has.Count.EqualTo(8));
         Assert.That(graph.Resources.Last().Requests.Any(links.Contains), Is.False);
     }
+
+    [Test]
+    public void SameKeyConversionsProduceOneWalkthroughWithBothWaits()
+    {
+        var key = new Resource("keylock", "key1", "dbo.T", "PK_T",
+            [new("a", "S", null), new("b", "S", null)],
+            [new("a", "X", "convert"), new("b", "X", "convert")]);
+        var graph = Graph(key);
+        Assert.That(DependencyCycles.Find(graph), Has.Count.EqualTo(4));
+        var cycles = CycleList.Build(graph);
+        Assert.That(cycles.Paths, Has.Count.EqualTo(1));
+        var path = cycles.Paths.Single();
+        Assert.That(path.Select(s => (s.Waiter.Request.ProcessId, s.Owner.Request.ProcessId)),
+            Is.EqualTo(new[] { ("a", "b"), ("b", "a") }));
+        var steps = WalkthroughStep.Build(LockRow.Build(graph, path));
+        Assert.That(steps.Select(s => s.Entry.Mode), Is.EqualTo(new[] { "S", "S", "X", "X" }));
+        Assert.That(steps.All(s => s.Entry.Number == 1), Is.True);
+    }
 }

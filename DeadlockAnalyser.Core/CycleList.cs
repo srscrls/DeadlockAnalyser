@@ -2,8 +2,8 @@
 
 public record CycleList(IReadOnlyList<CycleStep[]> Paths, bool Truncated)
 {
-    // Enumerate simple directed cycles. Use the lowest process ordinal as the
-    // start so rotations match, but different resource paths stay distinct.
+    // Workers must be distinct, but two lock conversions can traverse the same key.
+    // Start at the lowest process ordinal to avoid duplicate rotations.
     public static CycleList Build(GraphDetails graph, int limit = 1000)
     {
         var paths = new List<CycleStep[]>();
@@ -23,7 +23,6 @@ public record CycleList(IReadOnlyList<CycleStep[]> Paths, bool Truncated)
         }
 
         var usedWorkers = new HashSet<int>();
-        var usedResources = new HashSet<ResourceDetails>(ReferenceEqualityComparer.Instance);
         var path = new List<CycleStep>();
         var stack = new Stack<IEnumerator<CycleStep>>();
         int budget = 1_000_000;
@@ -39,7 +38,6 @@ public record CycleList(IReadOnlyList<CycleStep[]> Paths, bool Truncated)
                     stack.Pop().Dispose();
                     if (path.Count == 0) break;
                     var last = path[^1];
-                    usedResources.Remove(last.Resource);
                     usedWorkers.Remove(index[last.Owner.Participant!]);
                     path.RemoveAt(path.Count - 1);
                     continue;
@@ -47,7 +45,7 @@ public record CycleList(IReadOnlyList<CycleStep[]> Paths, bool Truncated)
 
                 var step = next.Current;
                 var target = index[step.Owner.Participant!];
-                if (target < start || usedResources.Contains(step.Resource)) continue;
+                if (target < start) continue;
                 if (target == start)
                 {
                     if (paths.Count == limit) return new(paths, true);
@@ -55,7 +53,6 @@ public record CycleList(IReadOnlyList<CycleStep[]> Paths, bool Truncated)
                 }
                 else if (usedWorkers.Add(target))
                 {
-                    usedResources.Add(step.Resource);
                     path.Add(step);
                     stack.Push(Outgoing(target).GetEnumerator());
                 }
