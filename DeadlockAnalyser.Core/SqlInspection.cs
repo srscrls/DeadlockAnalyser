@@ -122,7 +122,59 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
         var operation = tokens.FirstOrDefault(t => t.Offset >= start && t.Offset < end &&
             t.Text.ToUpperInvariant() is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "SELECT");
-        return new(text, start, end, status, hits, match) { Operation = operation?.Text.ToUpperInvariant() };
+        var acquisitions = errors.Count == 0 && match is StatementMatch.Exact or StatementMatch.Partial
+            ? FindAcquisitions(visitor, start, locks) : [];
+        return new(text, start, end, status, hits, match)
+        {
+            Operation = operation?.Text.ToUpperInvariant(),
+            Acquisitions = acquisitions
+        };
+    }
+
+    public IReadOnlyList<LockAcquisition> Acquisitions { get; init; } = [];
+
+    private static List<LockAcquisition> FindAcquisitions(TableReferences visitor, int start, LockEntry[] locks)
+    {
+        var result = new List<LockAcquisition>();
+        // Stay in the same execution block. Never infer execution across a branch or transaction boundary.
+        var block = visitor.Blocks.FirstOrDefault(b => b.Statements.Any(s => s.StartOffset == start));
+        if (block == null) return result;
+        var preceding = block.Statements.TakeWhile(s => s.StartOffset < start).Reverse()
+            .TakeWhile(s => s is UpdateStatement or InsertStatement or DeleteStatement or MergeStatement
+                or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement)
+            .ToArray();
+        foreach (var entry in locks.Where(e => !e.Pending && !e.Exchange))
+        {
+            if (entry.Resource.Resource.ObjectName is not string name) continue;
+            LockAcquisition? candidate = null;
+            foreach (var statement in preceding)
+            {
+                var (operation, target) = statement switch
+                {
+                    UpdateStatement u => ("UPDATE", u.UpdateSpecification.Target),
+                    InsertStatement i => ("INSERT", i.InsertSpecification.Target),
+                    DeleteStatement d => ("DELETE", d.DeleteSpecification.Target),
+                    MergeStatement m => ("MERGE", m.MergeSpecification.Target),
+                    _ => ("SELECT", (TableReference?)null)
+                };
+                int end = statement.StartOffset + statement.FragmentLength;
+                bool plausible = entry.Mode switch
+                {
+                    "X" or "IX" or "U" or "SIX" => target is NamedTableReference table &&
+                        Matches(table.SchemaObject.Identifiers.Select(i => i.Value), name),
+                    "S" or "IS" => statement is SelectStatement && visitor.Tables.Any(t =>
+                        t.StartOffset >= statement.StartOffset && t.StartOffset < end &&
+                        Matches(t.Identifiers.Select(i => i.Value), name)),
+                    _ => false
+                };
+                if (!plausible) continue;
+                // Two writes to the same table may have affected different keys.
+                if (candidate != null) { candidate = null; break; }
+                candidate = new(entry, statement.StartOffset, end, statement.StartLine, operation);
+            }
+            if (candidate != null) result.Add(candidate);
+        }
+        return result;
     }
 
     public string? Operation { get; init; }
@@ -158,6 +210,8 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             "Sch-M" => "Schema modification requires exclusive access to change the object definition.",
             _ => $"Mode {e.Mode} is recorded. Its purpose cannot be inferred from this report."
         };
+        if (Acquisitions.FirstOrDefault(a => a.Entry == e) is { } acquisition)
+            return $"{reason} {acquisition.Summary}";
         var hit = Hits.FirstOrDefault(h => h.Entry == e && h.Offset >= Start && h.Offset < End);
         string context = Match == StatementMatch.Partial && hit != null
             ? "The partially matched statement names this resource. Verify the full statement and execution plan."

@@ -79,6 +79,9 @@ public partial class SqlInspector : Window
         var result = await Task.Run(() => SqlInspection.Create(frame, definition, locks));
         if (current != revision) return;
         Notice.Text = (source.Length > 0 ? source + " · " : "") + result.Status;
+        if (result.Acquisitions.Count > 0)
+            Notice.Text += "  " + string.Join(" · ", result.Acquisitions.Select(a =>
+                $"Likely acquisition of {a.Entry.Reference} ({a.Entry.Mode}) on line {a.Line}."));
         Reasons.ItemsSource = locks.Select(e => new
         {
             Title = $"{e.Reference} · {(e.Pending ? "Requested" : "Held")} · {e.Mode} · {e.Name}",
@@ -92,6 +95,7 @@ public partial class SqlInspector : Window
     {
         var paragraph = new Paragraph();
         var cuts = sql.Hits.SelectMany(h => new[] { h.Offset, h.Offset + h.Length })
+            .Concat(sql.Acquisitions.SelectMany(x => new[] { x.Start, x.End }))
             .Concat([0, sql.Start, sql.End, sql.Text.Length]).Where(x => x >= 0).Distinct().Order().ToArray();
         Run? first = null;
         for (int i = 1; i < cuts.Length; i++)
@@ -101,7 +105,18 @@ public partial class SqlInspector : Window
             bool statement = a >= sql.Start && a < sql.End;
             if (statement) first ??= run;
             var hits = sql.Hits.Where(h => h.Offset <= a && a < h.Offset + h.Length).Select(h => h.Entry).ToArray();
-            if (hits.Length > 0)
+            var acquisitions = sql.Acquisitions.Where(x => a >= x.Start && a < x.End).ToArray();
+            if (acquisitions.Length > 0)
+            {
+                run.Background = Brushes.PaleGreen;
+                run.ToolTip = string.Join("\n", acquisitions.Select(x => x.Summary));
+                if (hits.Any(h => acquisitions.Any(x => x.Entry == h)))
+                {
+                    run.FontWeight = FontWeights.Bold;
+                    run.TextDecorations = TextDecorations.Underline;
+                }
+            }
+            else if (hits.Length > 0)
             {
                 run.Background = hits.All(e => e.Pending) ? Brushes.PeachPuff :
                     hits.All(e => !e.Pending) ? Brushes.PaleTurquoise : Brushes.Thistle;

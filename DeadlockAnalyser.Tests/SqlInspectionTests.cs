@@ -48,6 +48,39 @@ public class SqlInspectionTests
         Assert.That(result.Match, Is.EqualTo(StatementMatch.Unverified));
     }
 
+    [TestCase("@id", StatementMatch.Partial)]
+    [TestCase("@id2", StatementMatch.Exact)]
+    public void SeparatesEarlierWriteFromWaitingRead(string parameter, StatementMatch expected)
+    {
+        const string write = "UPDATE dbo.Orders SET Id=@id1";
+        const string read = "SELECT * FROM dbo.Orders WHERE Id=";
+        var sql = $"CREATE PROC dbo.P AS\nBEGIN TRANSACTION\n{write}\nWAITFOR DELAY '00:00:30'\n{read}@id2";
+        var held = Key();
+        var result = SqlInspection.Create(new("dbo.P", "5", read + parameter), sql, [held, Key("S", "Waiter")]);
+        var acquisition = result.Acquisitions.Single();
+        Assert.That(acquisition.Entry, Is.EqualTo(held));
+        Assert.That(acquisition.Line, Is.EqualTo(3));
+        Assert.That(sql[acquisition.Start..acquisition.End], Is.EqualTo(write));
+        Assert.That(result.Match, Is.EqualTo(expected));
+        Assert.That(sql[result.Start..result.End], Is.EqualTo(read + "@id2"));
+        Assert.That(result.Explain(held), Does.Contain("UPDATE").And.Contain("Likely"));
+    }
+
+    [TestCase("UPDATE dbo.Orders SET Id=1; COMMIT;")]
+    [TestCase("UPDATE dbo.Orders SET Id=1; ROLLBACK;")]
+    [TestCase("UPDATE dbo.Orders SET Id=1; DELETE FROM dbo.Orders;")]
+    [TestCase("INSERT INTO dbo.Other SELECT * FROM dbo.Orders;")]
+    [TestCase("IF @flag=1 UPDATE dbo.Orders SET Id=1;")]
+    [TestCase("UPDATE other.Orders SET Id=1;")]
+    public void AvoidsUnsupportedHeldLockAttribution(string preceding)
+    {
+        const string read = "SELECT * FROM dbo.Orders";
+        var sql = $"CREATE PROC dbo.P AS\n{preceding}\n{read};";
+        var result = SqlInspection.Create(new("dbo.P", "3", read), sql, [Key()]);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Exact));
+        Assert.That(result.Acquisitions, Is.Empty);
+    }
+
     [Test]
     public void ChangedDefinitionUsesUnverifiedLine()
     {

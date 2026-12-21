@@ -17,7 +17,7 @@ Select a worker in Overview or Processes, then choose **Inspect SQL and locks**.
 
 Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
 
-Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
+Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the same procedure block with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
 
 ## Resolve lock resources
 

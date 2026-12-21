@@ -11,6 +11,9 @@ internal sealed class TableReferences : TSqlFragmentVisitor
         StatementEnds[node.StartOffset] = node.StartOffset + node.FragmentLength;
     }
 
+    public List<StatementList> Blocks { get; } = [];
+    public override void Visit(StatementList node) => Blocks.Add(node);
+
     public List<SchemaObjectName> Tables { get; } = [];
     public override void ExplicitVisit(NamedTableReference node)
     {
