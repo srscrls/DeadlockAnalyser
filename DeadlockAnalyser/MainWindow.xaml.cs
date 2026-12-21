@@ -24,7 +24,7 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         cycleList = details == null ? new([], false) : CycleList.Build(details);
         LoadAnalysis();
-        Overview.ShowGraph(details, cycleList);
+        Overview.ShowGraph(details, cycleList, (Summary.SelectedItem as GraphRow)?.Graph, inspectionServer);
         if (details is null) return;
 
         Workers.SelectedItem = details.Processes.FirstOrDefault(p => p.IsVictim) ?? details.Processes[0];

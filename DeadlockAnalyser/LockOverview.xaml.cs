@@ -44,8 +44,114 @@ public partial class LockOverview : UserControl
     private void TraceCard(object sender, System.Windows.Input.MouseEventArgs e) =>
         Arrows.Update(OverviewGrid);
 
-    public void ShowGraph(GraphDetails? details, CycleList cycles)
+    private DeadlockGraph? capture;
+    private CancellationTokenSource? lookup;
+    private readonly Dictionary<int, string> keyValues = [];
+
+    private void ResetKeys()
     {
+        lookup?.Cancel();
+        lookup = null;
+        keyValues.Clear();
+        KeyStatus.ToolTip = null;
+        KeyStatus.Text = "Current keys only · use the original server";
+        ResolveKeys.Content = "Resolve keys";
+        KeyServer.IsEnabled = true;
+    }
+
+    private void ServerChanged(object sender, RoutedEventArgs e)
+    {
+        if (keyValues.Count > 0)
+        {
+            ResetKeys();
+            RefreshCards();
+        }
+        else if (KeyStatus != null)
+        {
+            KeyStatus.Text = "Current keys only · use the original server";
+            KeyStatus.ToolTip = null;
+        }
+    }
+
+    private void RefreshCards()
+    {
+        if (graph == null) return;
+        var path = paths.Paths.ElementAtOrDefault(PathPicker.SelectedIndex - 1);
+        var selected = (OverviewGrid.SelectedItem as LockRow)?.Worker;
+        cycleRows = LockRow.Build(graph, path, keyValues);
+        steps = path == null ? [] : WalkthroughStep.Build(cycleRows);
+        if (position >= 0) ShowStep(position);
+        else DisplayRows(cycleRows, Math.Max(0, Array.FindIndex(cycleRows, r => r.Worker == selected)));
+    }
+
+    private async void LookupKeys(object sender, RoutedEventArgs e)
+    {
+        if (lookup != null) { lookup.Cancel(); return; }
+        if (capture is not { } source) return;
+        var server = KeyServer.Text.Trim();
+        if (server.Length == 0) { KeyStatus.Text = "Enter the original server."; return; }
+        ResetKeys();
+        RefreshCards();
+        using var operation = new CancellationTokenSource();
+        lookup = operation;
+        KeyServer.IsEnabled = false;
+        ResolveKeys.Content = "Cancel";
+        var failures = new List<string>();
+        int total = source.Resources.Count(r => r.Type == "keylock");
+        try
+        {
+            for (int i = 0; i < source.Resources.Length; i++)
+            {
+                var resource = source.Resources[i];
+                if (resource.Type != "keylock") continue;
+                operation.Token.ThrowIfCancellationRequested();
+                var target = ResourceLocator.From(source, resource);
+                KeyStatus.Text = $"Resolving R{i+1} on {target.Database}…";
+                try
+                {
+                    var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", source,
+                        target, false, operation.Token);
+                    operation.Token.ThrowIfCancellationRequested();
+                    if (result.Key != null) keyValues[i+1] = result.Key;
+                    else failures.Add($"R{i+1} · {result.Report}");
+                }
+                catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or ArgumentException or InvalidOperationException or TimeoutException)
+                {
+                    failures.Add($"R{i+1} · {ex.Message}");
+                }
+            }
+            operation.Token.ThrowIfCancellationRequested();
+            RefreshCards();
+            KeyStatus.Text = $"{keyValues.Count} of {total} current key candidates" +
+                (failures.Count > 0 ? " · hover for skipped resources" : " · historical values may differ");
+            if (failures.Count > 0) KeyStatus.ToolTip = string.Join("\n", failures);
+        }
+        catch (OperationCanceledException)
+        {
+            if (lookup == operation)
+            {
+                keyValues.Clear();
+                RefreshCards();
+                KeyStatus.Text = "Lookup cancelled.";
+            }
+        }
+        finally
+        {
+            if (lookup == operation)
+            {
+                lookup = null;
+                ResolveKeys.Content = "Resolve keys";
+                KeyServer.IsEnabled = true;
+            }
+        }
+    }
+
+    public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server)
+    {
+        ResetKeys();
+        capture = source;
+        KeyServer.Text = server;
+        KeyTools.Visibility = source?.Resources.Any(r => r.Type == "keylock") == true ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
         PathPicker.Items.Clear();
@@ -117,7 +223,7 @@ public partial class LockOverview : UserControl
     {
         if (PathPicker.SelectedIndex < 0) return;
         var path = paths.Paths.ElementAtOrDefault(PathPicker.SelectedIndex - 1);
-        var rows = graph == null ? [] : LockRow.Build(graph, path);
+        var rows = graph == null ? [] : LockRow.Build(graph, path, keyValues);
         OverviewGrid.Items.SortDescriptions.Clear();
         foreach (var column in OverviewGrid.Columns) column.SortDirection = null;
         OverviewGrid.CanUserSortColumns = path == null;

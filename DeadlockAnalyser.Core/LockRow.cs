@@ -1,4 +1,4 @@
-﻿namespace DeadlockAnalyser.Core;
+namespace DeadlockAnalyser.Core;
 
 public sealed record LockRow(ProcessDetails Worker, LockEntry[] Held, LockEntry[] Requested)
 {
@@ -15,9 +15,11 @@ public sealed record LockRow(ProcessDetails Worker, LockEntry[] Held, LockEntry[
     public string Preview => Worker.Preview;
     public string Duration => Worker.WaitTime is { } ms ? $"{ms} ms" : "Wait unknown";
 
-    public static LockRow[] Build(GraphDetails graph, CycleStep[]? path = null)
+    public static LockRow[] Build(GraphDetails graph, CycleStep[]? path = null,
+        IReadOnlyDictionary<int, string>? keyValues = null)
     {
-        var entries = graph.Resources.SelectMany((r, i) => r.Requests.Select(q => new LockEntry(i + 1, r, q)))
+        var entries = graph.Resources.SelectMany((r, i) => r.Requests.Select(q => new LockEntry(i + 1, r, q)
+                { KeyValue = keyValues?.GetValueOrDefault(i + 1) }))
             .ToLookup(e => e.Link.Request.ProcessId);
         IEnumerable<ProcessDetails> workers = graph.Processes.OrderByDescending(p => p.IsVictim);
         var active = path?.SelectMany(s => new[] { s.Waiter, s.Owner }).ToHashSet<RequestDetails>(ReferenceEqualityComparer.Instance);

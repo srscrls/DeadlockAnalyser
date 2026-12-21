@@ -27,4 +27,14 @@ Choose **Resolve resource** in Overview or Resources and exchanges. Select the r
 - For another copy of a database, select **Compare by schema, table and captured index name only**. This ignores physical identifiers. If the captured index name is absent, other visible indexes are listed as candidates only.
 - Current metadata cannot establish historical page ownership. A rebuild, restore, rename, dropped index or insufficient metadata visibility can prevent a match. Parallel exchanges do not map to a storage page.
 
-Results include key order, included columns and index properties when available. The lookup does not fetch table rows or change the imported graph.
+Results include key order, included columns and index properties when available. Metadata lookup does not fetch table rows or change the imported graph.
+
+## Match a key lock to a current row
+
+In **Resolve resource**, choose a key lock on the original server and database, leave name comparison off, then click **Find matching record**. This is a separate, read-only operation using Windows authentication. The default view shows clustered key values. **Include all columns** displays current row values on request. Binary data is summarized and long values are shortened.
+
+The lookup uses the waiter’s KEY resource, database ID and HoBT to select the hash. It checks the current table and index against the capture before using SQL Server’s undocumented %%lockres%% expression. This can scan the index. The first version supports single-partition unique clustered rowstore indexes with at most 100,000 estimated rows, with a 10-second command timeout.
+
+A unique match is a current candidate, not proof of historical contents. Rows, permissions and physical IDs can change. Multiple matches are treated as ambiguous. No captured SQL is executed.
+
+In **Overview**, confirm the original server and choose **Resolve keys** to display the current key columns on held and requested cards. Each resource is checked separately, including keys sharing an index. The values stay visible during cycle selection and walkthroughs, and clear when you switch graphs or edit the server. Hover over the lookup status for skipped resources. No full rows are fetched by this action.

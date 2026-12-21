@@ -1,8 +1,9 @@
-﻿namespace DeadlockAnalyser.Core;
+namespace DeadlockAnalyser.Core;
 
 public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDetails Link)
 {
     private Resource Item => Resource.Resource;
+    public string? KeyValue { get; init; }
     public bool IsCurrent { get; init; }
     public bool Exchange => Item.IsExchange;
     public bool Pending => Link.Role == "Waiter" || Link.Request.RequestType is "wait" or "convert";

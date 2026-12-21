@@ -27,19 +27,24 @@ public static class MetadataReader
         ORDER BY i.index_id, p.partition_number, ic.is_included_column, ic.key_ordinal, ic.index_column_id
         """;
 
-    public static async Task<string> ResolveAsync(string server, string database, ResourceLocator target,
-        bool namesOnly, CancellationToken token)
+    internal static SqlConnection CreateConnection(string server, string database)
     {
-        if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(database) || database.Length > 128)
-            throw new ArgumentException("Enter a server and database.");
-        if (target.Resource.IsExchange) throw new ArgumentException("Exchange resources have no physical lock metadata.");
         var settings = new SqlConnectionStringBuilder
         {
             DataSource = server, InitialCatalog = database, IntegratedSecurity = true,
             Encrypt = SqlConnectionEncryptOption.Mandatory, TrustServerCertificate = server == "lpc:localhost",
             ApplicationName = "DeadlockAnalyser", ConnectTimeout = 8
         };
-        await using var connection = new SqlConnection(settings.ConnectionString);
+        return new SqlConnection(settings.ConnectionString);
+    }
+
+    public static async Task<string> ResolveAsync(string server, string database, ResourceLocator target,
+        bool namesOnly, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(database) || database.Length > 128)
+            throw new ArgumentException("Enter a server and database.");
+        if (target.Resource.IsExchange) throw new ArgumentException("Exchange resources have no physical lock metadata.");
+        await using var connection = CreateConnection(server, database);
         await connection.OpenAsync(token).ConfigureAwait(false);
         using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = 15;

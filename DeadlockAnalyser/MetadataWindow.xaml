@@ -26,6 +26,13 @@
                   Content="Compare by schema, table and captured index name only (ignore physical IDs)"/>
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"
                    Text="Use physical IDs only on the original server. Page addresses and IDs can be reused. Name comparison shows current catalog candidates in another database."/>
+        <StackPanel DockPanel.Dock="Top" x:Name="KeyPanel" Margin="0,0,0,10">
+            <WrapPanel>
+                <Button x:Name="FindRecord" Click="Lookup" Padding="12,6" Content="Find matching record"/>
+                <CheckBox x:Name="FullRow" Click="ClearResult" VerticalAlignment="Center" Margin="14,0" Content="Include all columns"/>
+            </WrapPanel>
+            <TextBlock TextWrapping="Wrap" x:Name="KeyHint" Margin="0,5,0,0"/>
+        </StackPanel>
         <TextBox x:Name="ResultText" FontFamily="Consolas" IsReadOnly="True" TextWrapping="Wrap" Padding="12"
                  VerticalScrollBarVisibility="Auto"/>
     </DockPanel>

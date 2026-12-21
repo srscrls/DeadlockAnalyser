@@ -34,6 +34,18 @@
                     <StackPanel>
                         <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"/>
+                        <TextBlock Text="{Binding KeyValue}" TextWrapping="Wrap" FontFamily="Consolas" FontWeight="Bold"
+                                   ToolTip="Current key candidate from SQL Server. Historical values may differ.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding KeyValue}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding PeerSummary}" TextWrapping="Wrap" FontWeight="SemiBold">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -63,6 +75,13 @@
                 <Button x:Name="StartButton" IsEnabled="False" Content="Step through" Click="StartWalk"
                         Background="#12655E" Foreground="White" Padding="12,5" Margin="0,0,12,0"/>
                 <TextBlock VerticalAlignment="Center" x:Name="Headline" Text="Open a deadlock to see who is waiting for whom." FontSize="16" FontWeight="SemiBold"/>
+            </WrapPanel>
+            <WrapPanel x:Name="KeyTools" Visibility="Collapsed" Margin="0,0,0,5">
+                <TextBlock Text="SQL Server" VerticalAlignment="Center"/>
+                <TextBox x:Name="KeyServer" Width="165" Padding="5,3" Margin="7,0" TextChanged="ServerChanged"/>
+                <Button x:Name="ResolveKeys" Click="LookupKeys" Content="Resolve keys" Padding="10,3"
+                        ToolTip="Read key columns only. May scan each eligible clustered index on the original server."/>
+                <TextBlock x:Name="KeyStatus" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#395469"/>
             </WrapPanel>
             <Border x:Name="WalkPanel" Visibility="Collapsed" Background="#EBF3FA" Padding="10,7" CornerRadius="5">
                 <StackPanel>
