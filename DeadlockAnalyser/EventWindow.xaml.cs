@@ -6,6 +6,7 @@ namespace DeadlockAnalyser;
 public partial class EventWindow : Window
 {
     private readonly CancellationTokenSource cancellation = new();
+    public string SelectedServer { get; private set; } = "";
     public EventImport? Result { get; private set; }
 
     public EventWindow()
@@ -35,6 +36,7 @@ public partial class EventWindow : Window
                 Notice.Text = "No usable deadlock reports in this range. " + string.Join(" ", data.Notes);
                 return;
             }
+            SelectedServer = server;
             Result = data;
             DialogResult = true;
         }

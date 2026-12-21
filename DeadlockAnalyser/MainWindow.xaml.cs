@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using DeadlockAnalyser.Core;
 
@@ -30,6 +30,29 @@ public partial class MainWindow : Window
         Workers.SelectedItem = details.Processes.FirstOrDefault(p => p.IsVictim) ?? details.Processes[0];
         Workers.ScrollIntoView(Workers.SelectedItem);
         Locks.SelectedIndex = 0;
+    }
+
+    private string inspectionServer = "lpc:localhost";
+
+    private void InspectProcess(object sender, RoutedEventArgs e)
+    {
+        if (Workers.SelectedItem is ProcessDetails worker) InspectWorker(worker);
+    }
+
+    internal void InspectWorker(ProcessDetails worker)
+    {
+        if (Summary.SelectedItem is not GraphRow source) return;
+        var row = LockRow.Build(new GraphDetails(source.Graph)).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
+        new SqlInspector(row, inspectionServer) { Owner = this }.ShowDialog();
+    }
+
+    private void InspectResource(object sender, RoutedEventArgs e) =>
+        ShowMetadata((Locks.SelectedItem as ResourceDetails)?.Resource);
+
+    internal void ShowMetadata(Resource? resource)
+    {
+        if (Summary.SelectedItem is not GraphRow source) return;
+        new MetadataWindow(source.Graph, resource, inspectionServer) { Owner = this }.ShowDialog();
     }
 
     private void SelectResource(object sender, SelectionChangedEventArgs e)

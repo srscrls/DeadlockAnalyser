@@ -4,6 +4,10 @@
              xmlns:local="clr-namespace:DeadlockAnalyser"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-
+        <!-- Item containers can temporarily lose their parent when a picker is repopulated. -->
+        <Style TargetType="{x:Type ComboBoxItem}">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
     </Application.Resources>
 </Application>

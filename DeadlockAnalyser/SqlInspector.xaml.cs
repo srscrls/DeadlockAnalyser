@@ -1,0 +1,118 @@
+using System.Windows;
+using System.Windows.Documents;
+using System.Windows.Media;
+using DeadlockAnalyser.Core;
+using Microsoft.Data.SqlClient;
+using Frame = DeadlockAnalyser.Core.Frame;
+
+namespace DeadlockAnalyser;
+
+public partial class SqlInspector : Window
+{
+    private readonly LockRow row;
+    private readonly Frame[] frames;
+    private readonly CancellationTokenSource closing = new();
+    private int revision;
+
+    public SqlInspector(LockRow worker, string server)
+    {
+        InitializeComponent();
+        row = worker;
+        Heading.Text = $"{worker.Session}   ·   SQL and lock inspection";
+        Server.Text = server;
+        var process = worker.Worker.Process;
+        frames = process.Frames.Append(new Frame(null, null, process.InputBuffer ?? "")).ToArray();
+        Frames.ItemsSource = frames.Select((f,i) => i == frames.Length - 1 ? "Input buffer" :
+            $"Frame {i+1} · {f.Procedure ?? "Ad hoc"} · line {f.Line ?? "?"}").ToArray();
+        Frames.SelectedIndex = 0;
+        Closed += (_, _) => { revision++; closing.Cancel(); };
+    }
+
+    private async void ChangeFrame(object sender, RoutedEventArgs e)
+    {
+        if (Frames.SelectedIndex < 0) return;
+        var frame = frames[Frames.SelectedIndex];
+        var parts = (frame.Procedure ?? "").Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
+        Procedure.Text = parts[0] is "adhoc" or "unknown" ? "" : parts[0];
+        Schema.Text = parts.ElementAtOrDefault(1) ?? "dbo";
+        var db = parts.ElementAtOrDefault(2);
+        var current = row.Worker.Process.Attributes.GetValueOrDefault("currentdbname");
+        Database.Text = db == null || Guid.TryParse(db, out _) ? current ?? db ?? "" : db;
+        await Display(null);
+    }
+
+    private async void ShowOriginal(object sender, RoutedEventArgs e) => await Display(null);
+
+    private async void Fetch(object sender, RoutedEventArgs e)
+    {
+        ConnectionFields.IsEnabled = Frames.IsEnabled = Original.IsEnabled = false;
+        Notice.Text = "Reading current definition…";
+        var source = $"{Server.Text.Trim()} / {Database.Text.Trim()}.{Schema.Text.Trim()}.{Procedure.Text.Trim()}";
+        try
+        {
+            var text = await ProcedureReader.ReadAsync(Server.Text.Trim(), Database.Text.Trim(),
+                Schema.Text.Trim(), Procedure.Text.Trim(), closing.Token);
+            if (!closing.IsCancellationRequested) await Display(text, source);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or TimeoutException)
+        {
+            if (!closing.IsCancellationRequested)
+            {
+                await Display(null);
+                Notice.Text = $"Showing captured SQL. {ex.Message}";
+            }
+        }
+        finally { ConnectionFields.IsEnabled = Frames.IsEnabled = Original.IsEnabled = true; }
+    }
+
+    private async Task Display(string? definition, string source = "")
+    {
+        int current = ++revision;
+        var frame = frames[Frames.SelectedIndex];
+        var locks = row.Held.Concat(row.Requested).ToArray();
+        SourceText.Document.Blocks.Clear();
+        Reasons.ItemsSource = null;
+        Notice.Text = "Matching SQL references…";
+        var result = await Task.Run(() => SqlInspection.Create(frame, definition, locks));
+        if (current != revision) return;
+        Notice.Text = (source.Length > 0 ? source + " · " : "") + result.Status;
+        Reasons.ItemsSource = locks.Select(e => new
+        {
+            Title = $"{e.Reference} · {(e.Pending ? "Requested" : "Held")} · {e.Mode} · {e.Name}",
+            Detail = $"{e.Location} {e.PeerSummary}",
+            Explanation = result.Explain(e)
+        }).ToArray();
+        RenderSource(result);
+    }
+
+    private void RenderSource(SqlInspection sql)
+    {
+        var paragraph = new Paragraph();
+        var cuts = sql.Hits.SelectMany(h => new[] { h.Offset, h.Offset + h.Length })
+            .Concat([0, sql.Start, sql.End, sql.Text.Length]).Where(x => x >= 0).Distinct().Order().ToArray();
+        Run? first = null;
+        for (int i = 1; i < cuts.Length; i++)
+        {
+            int a = cuts[i-1], b = cuts[i];
+            var run = new Run(sql.Text[a..b]);
+            bool statement = a >= sql.Start && a < sql.End;
+            if (statement) first ??= run;
+            var hits = sql.Hits.Where(h => h.Offset <= a && a < h.Offset + h.Length).Select(h => h.Entry).ToArray();
+            if (hits.Length > 0)
+            {
+                run.Background = hits.All(e => e.Pending) ? Brushes.PeachPuff :
+                    hits.All(e => !e.Pending) ? Brushes.PaleTurquoise : Brushes.Thistle;
+                run.FontWeight = FontWeights.Bold;
+                run.ToolTip = string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
+                if (statement) run.TextDecorations = TextDecorations.Underline;
+            }
+            else if (statement) run.Background = sql.Confirmed ? Brushes.PaleGoldenrod : Brushes.Gainsboro;
+            paragraph.Inlines.Add(run);
+        }
+        if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
+        SourceText.Document.Blocks.Add(paragraph);
+        SourceText.ScrollToHome();
+        if (first != null) Dispatcher.InvokeAsync(() => first.BringIntoView());
+    }
+}

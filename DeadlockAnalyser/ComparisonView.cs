@@ -44,6 +44,7 @@ public partial class MainWindow
                 return ComparisonBatch.Build(input);
             });
 
+            inspectionServer = "lpc:localhost";
             DisplayBatch(batch, notes);
         }
         finally { OpenButton.IsEnabled = SqlButton.IsEnabled = true; }
@@ -53,7 +54,10 @@ public partial class MainWindow
     {
         var window = new EventWindow { Owner = this };
         if (window.ShowDialog() == true && window.Result is { } result)
+        {
+            inspectionServer = window.SelectedServer;
             DisplayBatch(result.Batch, result.Notes);
+        }
     }
 
     private void DisplayBatch(ComparisonBatch batch, List<string> notes)

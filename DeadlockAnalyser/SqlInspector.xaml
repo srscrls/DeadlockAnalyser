@@ -1,0 +1,66 @@
+<Window x:Class="DeadlockAnalyser.SqlInspector"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SQL and lock inspection" Width="1140" Height="760" MinWidth="850" MinHeight="520"
+        WindowStartupLocation="CenterOwner" Background="#F2F6F9" Foreground="#183249" FontSize="14">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <ComboBox DockPanel.Dock="Top" x:Name="Frames" Padding="7" SelectionChanged="ChangeFrame"/>
+        <Grid DockPanel.Dock="Top" x:Name="ConnectionFields" Margin="0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="3*"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="Server"/><TextBox x:Name="Server" Padding="5" Margin="0,3,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                <TextBlock Text="Database"/><TextBox x:Name="Database" Padding="5" Margin="0,3,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                <TextBlock Text="Schema"/><TextBox x:Name="Schema" Padding="5" Margin="0,3,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                <TextBlock Text="Procedure"/><TextBox x:Name="Procedure" Padding="5" Margin="0,3,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="4" VerticalAlignment="Bottom" Content="Load definition" Click="Fetch" Padding="13,6"
+                    x:Name="LoadDefinition" Foreground="White" Background="#12655E"/>
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" Text="Windows authentication · Read-only lookup on the server shown above. Captured SQL is never executed." FontSize="13"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Notice" Margin="0,7" TextWrapping="Wrap" Foreground="#874510"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button x:Name="Original" Click="ShowOriginal" Content="Captured SQL" Padding="8,4" Margin="0,0,10,0"/>
+            <TextBlock Background="#FFE694" Text=" Matched statement " Padding="4"/>
+            <TextBlock Background="#E3E7EF" Text=" Unverified line " Padding="4" Margin="6,0"/>
+            <TextBlock Background="#A6E6D5" Text=" Held " Padding="4"/>
+            <TextBlock Background="#FFC399" Text=" Requested " Padding="4" Margin="6,0"/>
+            <TextBlock Background="#DDC8FF" Text=" Both " Padding="4"/>
+        </WrapPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="270"/><ColumnDefinition Width="8"/><ColumnDefinition Width="3*" MinWidth="260"/></Grid.ColumnDefinitions>
+            <RichTextBox x:Name="SourceText" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                         FontFamily="Consolas" FontSize="14" Padding="10" BorderBrush="#CBD9E0"/>
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#CCD9E1"/>
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="Why these locks?" FontWeight="SemiBold" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,5,0,10"
+                    Text="Name matches are clues. The report cannot prove which statement acquired a held lock."/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="Reasons">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="White" Margin="0,0,0,9" Padding="10" CornerRadius="5">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Foreground="#13635C"/>
+                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,5"/>
+                                        <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

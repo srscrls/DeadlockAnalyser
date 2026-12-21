@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using DeadlockAnalyser.Core;
 
@@ -13,6 +13,20 @@ public partial class LockOverview : UserControl
     {
         InitializeComponent();
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
+    }
+
+    private void InspectResource(object sender, RoutedEventArgs e)
+    {
+        if (OverviewGrid.SelectedItem is not LockRow row || Window.GetWindow(this) is not MainWindow main) return;
+        var entries = row.Requested.Concat(row.Held);
+        var entry = entries.FirstOrDefault(e => e.IsCurrent) ?? entries.FirstOrDefault(e => !e.Exchange);
+        main.ShowMetadata(entry?.Resource.Resource);
+    }
+
+    private void InspectSql(object sender, RoutedEventArgs e)
+    {
+        if (OverviewGrid.SelectedItem is LockRow row && Window.GetWindow(this) is MainWindow main)
+            main.InspectWorker(row.Worker);
     }
 
     private void CardLoaded(object sender, System.Windows.RoutedEventArgs e)

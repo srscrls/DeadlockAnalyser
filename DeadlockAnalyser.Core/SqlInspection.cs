@@ -1,0 +1,152 @@
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
+namespace DeadlockAnalyser.Core;
+
+public sealed record SqlInspection(string Text, int Start, int End, string Status,
+    IReadOnlyList<ResourceHit> Hits, bool Confirmed)
+{
+    public static SqlInspection Create(Frame frame, string? definition, LockEntry[] locks)
+    {
+        var text = definition ?? frame.Sql;
+        var parser = new TSql170Parser(true);
+        var tree = parser.Parse(new StringReader(text), out var errors);
+        var tokens = Significant(tree.ScriptTokenStream);
+        int start = 0, end = text.Length;
+        bool confirmed = true;
+        string status = "Captured SQL from the deadlock report.";
+        if (definition != null)
+        {
+            start = end = -1;
+            var needle = Significant(parser.GetTokenStream(new StringReader(frame.Sql), out _));
+            var matches = new List<int>();
+            if (needle.Length > 0 && !string.Equals(frame.Sql, "unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                for (int i = 0; i <= tokens.Length - needle.Length; i++)
+                {
+                    int j = 0;
+                    while (j < needle.Length && tokens[i+j].Text == needle[j].Text) j++;
+                    if (j == needle.Length) matches.Add(i);
+                }
+            }
+            int.TryParse(frame.Line, out int line);
+            var candidates = matches.Count > 1 ? matches.Where(i => tokens[i].Line == line).ToList() : matches;
+            if (candidates.Count == 1)
+            {
+                int first = candidates[0];
+                start = tokens[first].Offset;
+                var last = tokens[first + needle.Length - 1];
+                end = last.Offset + last.Text.Length;
+                status = $"Captured SQL matched at line {tokens[first].Line}. Current server definition.";
+            }
+            else
+            {
+                confirmed = false;
+                status = matches.Count > 1 ? "Multiple possible matches." : "Captured SQL did not match the current definition.";
+                if (line > 0)
+                {
+                    int offset = 0;
+                    for (int n = 1; n < line && offset >= 0; n++)
+                    {
+                        int newline = text.IndexOf('\n', offset);
+                        offset = newline < 0 ? -1 : newline + 1;
+                    }
+                    if (offset >= 0 && offset < text.Length)
+                    {
+                        start = offset;
+                        int newline = text.IndexOf('\n', start);
+                        end = newline < 0 ? text.Length : newline;
+                        status += $" Line {line} is an unverified location.";
+                    }
+                }
+            }
+        }
+
+        var visitor = new TableReferences();
+        tree.Accept(visitor);
+        var hits = new List<ResourceHit>();
+        foreach (var entry in locks.Where(e => !e.Exchange))
+        {
+            var resource = entry.Resource.Resource;
+            foreach (var table in visitor.Tables)
+            {
+                if (resource.ObjectName == null || !Matches(table.Identifiers.Select(i => i.Value), resource.ObjectName)) continue;
+                hits.Add(new(entry, table.StartOffset, table.FragmentLength));
+            }
+            if (errors.Count > 0 && resource.ObjectName != null)
+            {
+                // A truncated frame may have no syntax tree. Only consider names
+                // after table-introducing keywords, never arbitrary text.
+                for (int i = 1; i < tokens.Length; i++)
+                {
+                    if (tokens[i-1].Text.ToUpperInvariant() is not ("FROM" or "JOIN" or "UPDATE" or "INTO" or "INSERT" or "MERGE")) continue;
+                    if (!Identifier(tokens[i])) continue;
+                    int last = i;
+                    while (last + 2 < tokens.Length && tokens[last+1].Text == "." && Identifier(tokens[last+2])) last += 2;
+                    var components = tokens[i..(last+1)].Where(Identifier).Select(t => t.Text.Trim('[',']','"'));
+                    if (!Matches(components, resource.ObjectName) || hits.Any(h => h.Entry == entry && h.Offset == tokens[i].Offset)) continue;
+                    hits.Add(new(entry, tokens[i].Offset, tokens[last].Offset + tokens[last].Text.Length - tokens[i].Offset, true));
+                }
+            }
+            if (resource.IndexName == null) continue;
+            for (int i = 2; i < tokens.Length; i++)
+            {
+                if (!Identifier(tokens[i]) || tokens[i-1].Text is not ("(" or "=") ||
+                    !tokens[i-2].Text.Equals("INDEX", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(tokens[i].Text.Trim('[',']','"'), resource.IndexName, StringComparison.OrdinalIgnoreCase))
+                    hits.Add(new(entry, tokens[i].Offset, tokens[i].Text.Length));
+            }
+        }
+        if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
+        var operation = tokens.FirstOrDefault(t => t.Offset >= start && t.Offset < end &&
+            t.Text.ToUpperInvariant() is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "SELECT");
+        return new(text, start, end, status, hits, confirmed) { Operation = operation?.Text.ToUpperInvariant() };
+    }
+
+    public string? Operation { get; init; }
+
+    private static bool Identifier(TSqlParserToken token) =>
+        token.TokenType is TSqlTokenType.Identifier or TSqlTokenType.QuotedIdentifier;
+
+    private static TSqlParserToken[] Significant(IList<TSqlParserToken> tokens) =>
+        tokens.Where(t => t.TokenType is not (TSqlTokenType.WhiteSpace or TSqlTokenType.MultilineComment
+            or TSqlTokenType.SingleLineComment or TSqlTokenType.EndOfFile)).ToArray();
+
+    private static bool Matches(IEnumerable<string> table, string resource)
+    {
+        var names = resource.Split('.').Select(x => x.Trim('[',']','"')).Reverse().ToArray();
+        return table.Reverse().Zip(names).All(pair => string.IsNullOrEmpty(pair.First)
+            || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public string Explain(LockEntry e)
+    {
+        if (e.Exchange)
+            return $"Parallel workers coordinate at plan node {e.Resource.Resource.NodeId}. {e.Location}. This is an exchange dependency, not a lock.";
+        string reason = e.Mode switch
+        {
+            "S" => "Shared (S) protects data being read from conflicting writes. Reads can occur inside writes and constraint checks.",
+            "U" => "Update (U) reserves a candidate for modification while SQL Server checks which rows qualify.",
+            "X" => "Exclusive (X) protects a modification to data or an index entry against conflicting access.",
+            "IX" => "Intent exclusive (IX) signals planned or existing writes at a finer level, such as keys on a page.",
+            "IS" => "Intent shared (IS) signals reads protected by locks lower in the resource hierarchy.",
+            "IU" => "Intent update (IU) signals update locks lower in the hierarchy.",
+            "SIX" => "Shared with intent exclusive (SIX) protects a read while permitting finer-grained updates by this transaction.",
+            "Sch-S" => "Schema stability protects the object definition during compilation or execution.",
+            "Sch-M" => "Schema modification requires exclusive access to change the object definition.",
+            _ => $"Mode {e.Mode} is recorded. Its purpose cannot be inferred from this report."
+        };
+        var hit = Hits.FirstOrDefault(h => h.Entry == e && h.Offset >= Start && h.Offset < End);
+        string context = !Confirmed || hit == null
+            ? "No verified name match in this statement. Check earlier statements, triggers and the execution plan."
+            : hit.Tentative ? "A partial SQL fragment suggests a name match. Verify it in the plan."
+            : $"The captured {Operation ?? "SQL"} references this resource by name.";
+        if (hit != null && Confirmed && !hit.Tentative && Operation is "INSERT" or "UPDATE" or "DELETE" or "MERGE")
+        {
+            if (e.Mode == "S") context += " Check source reads, joins and foreign-key validation in this write.";
+            if (e.Mode is "X" or "IX") context += " Check the write target and any indexes maintained by this operation.";
+        }
+        if (e.Link.Request.RequestType == "convert") context += " The worker requested a mode change.";
+        if (e.Link.Role == "Owner" && e.Pending) context += " The owner list shows a queued request, not proof of a grant.";
+        return $"{reason} {context}";
+    }
+}

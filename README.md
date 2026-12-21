@@ -10,3 +10,21 @@ Open the solution with the .NET 10 SDK on Windows. Choose **SQL Server** for an 
 4. Select **Import**. A successful import replaces the current list. Empty results and cancellation preserve it. Repeat the import to refresh.
 
 The Windows login needs access to master, the Extended Events session and target views, and the file reader for file imports. The app does not create sessions, grant access or change SQL Server settings. Missing events may have rolled over or been truncated. Compare counts only within the retained sample.
+
+## Inspect SQL and locks
+
+Select a worker in Overview or Processes, then choose **Inspect SQL and locks**. Each execution frame and the input buffer can be inspected offline. The inspector includes all reported resources for that worker, even during an isolated walkthrough.
+
+Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
+
+Yellow indicates a captured SQL token match. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
+
+## Resolve lock resources
+
+Choose **Resolve resource** in Overview or Resources and exchanges. Select the resource by its R number and confirm the original SQL Server and database. The lookup uses Windows authentication and read-only metadata queries.
+
+- Physical lookup checks the captured database identity when available. It maps object IDs, HoBT IDs and file/page addresses to current objects, partitions and indexes. Page lookup uses sys.dm_db_page_info and requires access to that function.
+- For another copy of a database, select **Compare by schema, table and captured index name only**. This ignores physical identifiers. If the captured index name is absent, other visible indexes are listed as candidates only.
+- Current metadata cannot establish historical page ownership. A rebuild, restore, rename, dropped index or insufficient metadata visibility can prevent a match. Parallel exchanges do not map to a storage page.
+
+Results include key order, included columns and index properties when available. The lookup does not fetch table rows or change the imported graph.
