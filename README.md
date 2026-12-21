@@ -38,3 +38,5 @@ The lookup uses the waiter’s KEY resource, database ID and HoBT to select the 
 A unique match is a current candidate, not proof of historical contents. Rows, permissions and physical IDs can change. Multiple matches are treated as ambiguous. No captured SQL is executed.
 
 In **Overview**, confirm the original server and choose **Resolve keys** to display the current key columns on held and requested cards. Each resource is checked separately, including keys sharing an index. The values stay visible during cycle selection and walkthroughs, and clear when you switch graphs or edit the server. Hover over the lookup status for skipped resources. No full rows are fetched by this action.
+
+Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.

@@ -15,6 +15,13 @@ public partial class LockOverview : UserControl
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
     }
 
+    private void OpenRecord(object sender, RoutedEventArgs e)
+    {
+        if (capture == null || sender is not Button { DataContext: LockEntry entry } ||
+            entry.KeyValue == null || entry.KeyValue != keyValues.GetValueOrDefault(entry.Number)) return;
+        new RecordWindow(KeyServer.Text.Trim(), capture, entry) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     private void InspectResource(object sender, RoutedEventArgs e)
     {
         if (OverviewGrid.SelectedItem is not LockRow row || Window.GetWindow(this) is not MainWindow main) return;

@@ -29,7 +29,7 @@ public static class KeyRecordReader
         ResourceLocator target, bool fullRow, CancellationToken token) =>
         (await ReadAsync(server, database, graph, target, fullRow, token).ConfigureAwait(false)).Report;
 
-    internal static async Task<(string? Key, string Report)> ReadAsync(string server, string database,
+    internal static async Task<(string? Key, string Report, Dictionary<string, string> Columns)> ReadAsync(string server, string database,
         DeadlockGraph graph, ResourceLocator target, bool fullRow, CancellationToken token)
     {
         var hash = KeyLock.Hash(graph, target);
@@ -55,12 +55,12 @@ public static class KeyRecordReader
             while (await catalog.ReadAsync(token).ConfigureAwait(false))
             {
                 if (catalog.GetInt64(3) > 100_000)
-                    return (null, "Lookup skipped. The index exceeds the 100,000 estimated row scan limit.");
+                    return (null, "Lookup skipped. The index exceeds the 100,000 estimated row scan limit.", []);
                 table = $"{catalog.GetString(0)}.{catalog.GetString(1)}";
                 keys.Add(catalog.GetString(2));
             }
         }
-        if (table == null) return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Only single-partition unique clustered indexes are supported.");
+        if (table == null) return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Only single-partition unique clustered indexes are supported.", []);
 
         // Only server-quoted catalog names enter the SQL. No XML or captured SQL is interpolated.
         string projection = fullRow ? "*" : string.Join(", ", keys);
@@ -73,8 +73,10 @@ public static class KeyRecordReader
             """;
         await using var rows = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
         if (!await rows.ReadAsync(token).ConfigureAwait(false))
-            return (null, "No current match. The row may have changed, been deleted or be invisible to this login.");
+            return (null, "No current match. The row may have changed, been deleted or be invisible to this login.", []);
         var fields = new List<string>();
+        var columns = new Dictionary<string, string>(StringComparer.Ordinal);
+        var keyFields = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int i = 0; i < rows.FieldCount; i++)
         {
             string value = rows[i] switch
@@ -83,12 +85,17 @@ public static class KeyRecordReader
                 byte[] bytes => $"[{bytes.Length} bytes]",
                 var v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? ""
             };
-            fields.Add($"{rows.GetName(i)} = {(value.Length > 500 ? value[..500] + "…" : value)}");
+            var name = rows.GetName(i);
+            var quoted = "[" + name.Replace("]", "]]") + "]";
+            columns[name] = rows[i] is byte[] bytesValue ? "0x" + Convert.ToHexString(bytesValue) : value;
+            fields.Add($"{name} = {(value.Length > 500 ? value[..500] + "…" : value)}");
+            if (keys.Contains(quoted)) keyFields[quoted] = $"{name} = {columns[name]}";
         }
         if (await rows.ReadAsync(token).ConfigureAwait(false))
-            return (null, "Multiple rows match the key hash. The record cannot be identified uniquely.");
-        return (fullRow ? null : string.Join(" · ", fields), $"One current candidate · {table} · ({hash})\nIndex key: {string.Join(", ", keys)}\n" +
+            return (null, "Multiple rows match the key hash. The record cannot be identified uniquely.", []);
+        if (keys.Any(k => !keyFields.ContainsKey(k))) return (null, "The key columns have changed. Resolve keys again.", []);
+        return (string.Join(" · ", keys.Select(k => keyFields[k])), $"One current candidate · {table} · ({hash})\nIndex key: {string.Join(", ", keys)}\n" +
             "A hash match cannot prove historical identity. Data may have changed.\n\n" +
-            string.Join("\n", fields));
+            string.Join("\n", fields), columns);
     }
 }

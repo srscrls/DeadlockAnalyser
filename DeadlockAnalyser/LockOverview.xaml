@@ -34,18 +34,30 @@
                     <StackPanel>
                         <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"/>
-                        <TextBlock Text="{Binding KeyValue}" TextWrapping="Wrap" FontFamily="Consolas" FontWeight="Bold"
-                                   ToolTip="Current key candidate from SQL Server. Historical values may differ.">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                        <Button Click="OpenRecord" ToolTip="View the current record in SQL Server" Cursor="Hand"
+                                AutomationProperties.Name="{Binding KeyValue, TargetNullValue=''}" HorizontalContentAlignment="Left">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Foreground" Value="#074B88"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <TextBlock Text="{Binding KeyValue}" TextDecorations="Underline" Padding="0,3"
+                                                           FontWeight="Bold" FontFamily="Consolas" TextWrapping="Wrap"/>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
                                     <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Foreground" Value="#002D55"/>
+                                        </Trigger>
                                         <DataTrigger Binding="{Binding KeyValue}" Value="{x:Null}">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </Button.Style>
+                        </Button>
                         <TextBlock Text="{Binding PeerSummary}" TextWrapping="Wrap" FontWeight="SemiBold">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
