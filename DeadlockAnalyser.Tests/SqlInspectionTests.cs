@@ -25,6 +25,29 @@ public class SqlInspectionTests
         Assert.That(result.Explain(key), Does.Contain("UPDATE").And.Contain("Exclusive"));
     }
 
+    [TestCase("select * from stamp where stampref = @stampRef", StatementMatch.Partial)]
+    [TestCase("select * from stamp where stampref =", StatementMatch.Partial)]
+    [TestCase("select * from stamp where stampref = @stampRef2", StatementMatch.Exact)]
+    public void MatchesCapturedPrefixWithinOneStatement(string captured, StatementMatch expected)
+    {
+        const string statement = "select * from stamp\n where stampref = @stampRef2";
+        var sql = $"CREATE PROC dbo.P AS\n{statement}; SELECT 1;";
+        var result = SqlInspection.Create(new("dbo.P", "2", captured), sql, []);
+        Assert.That(result.Match, Is.EqualTo(expected));
+        Assert.That(result.Confirmed, Is.EqualTo(expected == StatementMatch.Exact));
+        Assert.That(sql[result.Start..result.End], Is.EqualTo(statement));
+    }
+
+    [TestCase("2", "SELECT * FROM Orders WHERE Id=@id1; SELECT * FROM Orders WHERE Id=@id2;")]
+    [TestCase("1", "SELECT * FROM Orders WHERE Id=@id1;")]
+    [TestCase("2", "SELECT * FROM Orders WHERE Id=@other;")]
+    public void RejectsAmbiguousMisplacedOrChangedPrefixes(string line, string body)
+    {
+        var result = SqlInspection.Create(new("dbo.P", line, "SELECT * FROM Orders WHERE Id=@id"),
+            "CREATE PROC dbo.P AS\n" + body, []);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Unverified));
+    }
+
     [Test]
     public void ChangedDefinitionUsesUnverifiedLine()
     {
@@ -60,5 +83,26 @@ public class SqlInspectionTests
         var result = SqlInspection.Create(new(null, null,
             "SELECT PK_Orders FROM dbo.Orders WITH (INDEX(PK_Orders))"), null, [Key()]);
         Assert.That(result.Hits, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void ProcedureLinkTargetsFirstNamedFrameAfterAdHocSql()
+    {
+        var worker = new ProcessDetails(new("a", "51", null, null, null,
+            [new("adhoc", "1", "SELECT 1"), new("Db.dbo.P", "3", "SELECT 2"),
+             new("Db.dbo.Caller", "9", "EXEC dbo.P")]), false);
+        Assert.That(worker.HasProcedure, Is.True);
+        Assert.That(worker.ProcedureFrameIndex, Is.EqualTo(1));
+        Assert.That(worker.Procedure, Is.EqualTo("Db.dbo.P"));
+    }
+
+    [Test]
+    public void UnnamedFramesDoNotOfferProcedureLookup()
+    {
+        var worker = new ProcessDetails(new("a", "51", null, null, null,
+            [new(null, null, ""), new("UNKNOWN", null, ""), new("AdHoc", "1", "SELECT 1")]), false);
+        Assert.That(worker.HasProcedure, Is.False);
+        Assert.That(worker.ProcedureFrameIndex, Is.EqualTo(-1));
+        Assert.That(worker.DisplayProcedure, Is.EqualTo("SQL batch"));
     }
 }

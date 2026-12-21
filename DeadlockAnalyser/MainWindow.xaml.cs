@@ -39,11 +39,11 @@ public partial class MainWindow : Window
         if (Workers.SelectedItem is ProcessDetails worker) InspectWorker(worker);
     }
 
-    internal void InspectWorker(ProcessDetails worker)
+    internal void InspectWorker(ProcessDetails worker, int? procedureFrame = null, string? server = null)
     {
         if (Summary.SelectedItem is not GraphRow source) return;
         var row = LockRow.Build(new GraphDetails(source.Graph)).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
-        new SqlInspector(row, inspectionServer) { Owner = this }.ShowDialog();
+        new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this }.ShowDialog();
     }
 
     private void InspectResource(object sender, RoutedEventArgs e) =>

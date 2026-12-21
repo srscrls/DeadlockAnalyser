@@ -30,6 +30,13 @@ public partial class LockOverview : UserControl
         main.ShowMetadata(entry?.Resource.Resource);
     }
 
+    private void OpenProcedure(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LockRow row } && row.Worker.HasProcedure &&
+            Window.GetWindow(this) is MainWindow main)
+            main.InspectWorker(row.Worker, row.Worker.ProcedureFrameIndex, KeyServer.Text.Trim());
+    }
+
     private void InspectSql(object sender, RoutedEventArgs e)
     {
         if (OverviewGrid.SelectedItem is LockRow row && Window.GetWindow(this) is MainWindow main)

@@ -140,7 +140,39 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel Margin="6,9">
-                                <TextBlock Text="{Binding DisplayProcedure}" ToolTip="{Binding Procedure}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <Button Click="OpenProcedure" ToolTip="{Binding Procedure}" Cursor="Hand"
+                                        AutomationProperties.Name="{Binding DisplayProcedure}" HorizontalContentAlignment="Left">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Foreground" Value="#074B88"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <TextBlock Text="{Binding DisplayProcedure}" FontWeight="SemiBold"
+                                                                   TextDecorations="Underline" TextWrapping="Wrap"/>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Foreground" Value="#002D55"/>
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding Worker.HasProcedure}" Value="False">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                    <Setter Property="Cursor" Value="Arrow"/>
+                                                    <Setter Property="Foreground" Value="#19354A"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <TextBlock Text="SQL batch" FontWeight="SemiBold"/>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
                                 <TextBlock Text="{Binding Preview}" FontFamily="Consolas" FontSize="13" Margin="0,5,0,0"
                                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="51"/>
                             </StackPanel>

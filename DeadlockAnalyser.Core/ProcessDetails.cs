@@ -1,11 +1,15 @@
-﻿namespace DeadlockAnalyser.Core;
+namespace DeadlockAnalyser.Core;
 
 public record ProcessDetails(Participant Process, bool IsVictim)
 {
     public string DisplayProcedure => LockRow.ShortName(Procedure);
 
-    public string Procedure => Process.Frames.Select(f => f.Procedure)
-        .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && p is not ("unknown" or "adhoc")) ?? "SQL batch";
+    public int ProcedureFrameIndex => Array.FindIndex(Process.Frames, f =>
+        !string.IsNullOrWhiteSpace(f.Procedure) &&
+        !string.Equals(f.Procedure, "unknown", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(f.Procedure, "adhoc", StringComparison.OrdinalIgnoreCase));
+    public bool HasProcedure => ProcedureFrameIndex >= 0;
+    public string Procedure => HasProcedure ? Process.Frames[ProcedureFrameIndex].Procedure! : "SQL batch";
     public string Preview
     {
         get

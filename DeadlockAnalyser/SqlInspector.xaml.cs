@@ -14,7 +14,7 @@ public partial class SqlInspector : Window
     private readonly CancellationTokenSource closing = new();
     private int revision;
 
-    public SqlInspector(LockRow worker, string server)
+    public SqlInspector(LockRow worker, string server, int? procedureFrame = null)
     {
         InitializeComponent();
         row = worker;
@@ -24,7 +24,8 @@ public partial class SqlInspector : Window
         frames = process.Frames.Append(new Frame(null, null, process.InputBuffer ?? "")).ToArray();
         Frames.ItemsSource = frames.Select((f,i) => i == frames.Length - 1 ? "Input buffer" :
             $"Frame {i+1} · {f.Procedure ?? "Ad hoc"} · line {f.Line ?? "?"}").ToArray();
-        Frames.SelectedIndex = 0;
+        Frames.SelectedIndex = procedureFrame ?? 0;
+        if (procedureFrame.HasValue) Loaded += Fetch;
         Closed += (_, _) => { revision++; closing.Cancel(); };
     }
 
@@ -46,6 +47,7 @@ public partial class SqlInspector : Window
     private async void Fetch(object sender, RoutedEventArgs e)
     {
         ConnectionFields.IsEnabled = Frames.IsEnabled = Original.IsEnabled = false;
+        revision++;
         Notice.Text = "Reading current definition…";
         var source = $"{Server.Text.Trim()} / {Database.Text.Trim()}.{Schema.Text.Trim()}.{Procedure.Text.Trim()}";
         try
@@ -107,12 +109,21 @@ public partial class SqlInspector : Window
                 run.ToolTip = string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
                 if (statement) run.TextDecorations = TextDecorations.Underline;
             }
-            else if (statement) run.Background = sql.Confirmed ? Brushes.PaleGoldenrod : Brushes.Gainsboro;
+            else if (statement) run.Background = sql.Match switch
+            {
+                StatementMatch.Partial => Brushes.LightSkyBlue,
+                StatementMatch.Unverified => Brushes.Gainsboro,
+                _ => Brushes.PaleGoldenrod
+            };
             paragraph.Inlines.Add(run);
         }
         if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
         SourceText.Document.Blocks.Add(paragraph);
         SourceText.ScrollToHome();
-        if (first != null) Dispatcher.InvokeAsync(() => first.BringIntoView());
+        if (first != null) Dispatcher.InvokeAsync(() =>
+        {
+            if (first.Parent == paragraph && paragraph.Parent == SourceText.Document)
+                first.BringIntoView();
+        });
     }
 }

@@ -17,7 +17,7 @@ Select a worker in Overview or Processes, then choose **Inspect SQL and locks**.
 
 Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
 
-Yellow indicates a captured SQL token match. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
+Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
 
 ## Resolve lock resources
 
@@ -40,3 +40,5 @@ A unique match is a current candidate, not proof of historical contents. Rows, p
 In **Overview**, confirm the original server and choose **Resolve keys** to display the current key columns on held and requested cards. Each resource is checked separately, including keys sharing an index. The values stay visible during cycle selection and walkthroughs, and clear when you switch graphs or edit the server. Hover over the lookup status for skipped resources. No full rows are fetched by this action.
 
 Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.
+
+Click an underlined procedure in **Overview** to open its first named execution frame and automatically load the current definition from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.

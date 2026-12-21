@@ -3,8 +3,10 @@ using Microsoft.SqlServer.TransactSql.ScriptDom;
 namespace DeadlockAnalyser.Core;
 
 public sealed record SqlInspection(string Text, int Start, int End, string Status,
-    IReadOnlyList<ResourceHit> Hits, bool Confirmed)
+    IReadOnlyList<ResourceHit> Hits, StatementMatch Match)
 {
+    public bool Confirmed => Match is StatementMatch.Exact or StatementMatch.Captured;
+
     public static SqlInspection Create(Frame frame, string? definition, LockEntry[] locks)
     {
         var text = definition ?? frame.Sql;
@@ -12,35 +14,58 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         var tree = parser.Parse(new StringReader(text), out var errors);
         var tokens = Significant(tree.ScriptTokenStream);
         int start = 0, end = text.Length;
-        bool confirmed = true;
+        var visitor = new TableReferences();
+        tree.Accept(visitor);
+        var match = StatementMatch.Captured;
         string status = "Captured SQL from the deadlock report.";
         if (definition != null)
         {
             start = end = -1;
-            var needle = Significant(parser.GetTokenStream(new StringReader(frame.Sql), out _));
-            var matches = new List<int>();
-            if (needle.Length > 0 && !string.Equals(frame.Sql, "unknown", StringComparison.OrdinalIgnoreCase))
+            var needle = Significant(parser.GetTokenStream(new StringReader(frame.Sql), out var lexicalErrors));
+            int.TryParse(frame.Line, out int line);
+            var matches = new List<(int Line, int Start, int End, StatementMatch Kind)>();
+            if (needle.Length > 0 && lexicalErrors.Count == 0)
             {
                 for (int i = 0; i <= tokens.Length - needle.Length; i++)
                 {
+                    var first = tokens[i];
+                    if (!visitor.StatementEnds.TryGetValue(first.Offset, out int limit)) continue;
+                    int last = i + needle.Length - 1;
+                    if (tokens[last].Offset >= limit) continue;
                     int j = 0;
                     while (j < needle.Length && tokens[i+j].Text == needle[j].Text) j++;
-                    if (j == needle.Length) matches.Add(i);
+                    if (j < needle.Length - 1) continue;
+                    int tail = last;
+                    while (tail + 1 < tokens.Length && tokens[tail+1].Offset < limit) tail++;
+                    if (tail > last && tokens[tail].Text == ";") tail--;
+
+                    var kind = StatementMatch.Exact;
+                    if (j != needle.Length || last != tail)
+                    {
+                        // Only infer a suffix on the reported line with substantial prefix evidence.
+                        if (first.Line != line || needle.Length < 4 || errors.Count != 0) continue;
+                        if (j != needle.Length && (needle[j].TokenType is not (TSqlTokenType.Variable or TSqlTokenType.Identifier) ||
+                            needle[j].TokenType != tokens[last].TokenType ||
+                            !tokens[last].Text.StartsWith(needle[j].Text, StringComparison.Ordinal))) continue;
+                        kind = StatementMatch.Partial;
+                    }
+                    matches.Add((first.Line, first.Offset, tokens[tail].Offset + tokens[tail].Text.Length, kind));
                 }
             }
-            int.TryParse(frame.Line, out int line);
-            var candidates = matches.Count > 1 ? matches.Where(i => tokens[i].Line == line).ToList() : matches;
+            var candidates = matches.Count > 1 ? matches.Where(m => m.Line == line).ToList() : matches;
             if (candidates.Count == 1)
             {
-                int first = candidates[0];
-                start = tokens[first].Offset;
-                var last = tokens[first + needle.Length - 1];
-                end = last.Offset + last.Text.Length;
-                status = $"Captured SQL matched at line {tokens[first].Line}. Current server definition.";
+                var candidate = candidates[0];
+                start = candidate.Start;
+                end = candidate.End;
+                match = candidate.Kind;
+                status = match == StatementMatch.Exact
+                    ? $"Exact match at line {candidate.Line} in the current definition."
+                    : $"Partial match at line {line}. Captured SQL may be truncated. Verify the highlighted statement against the current definition.";
             }
             else
             {
-                confirmed = false;
+                match = StatementMatch.Unverified;
                 status = matches.Count > 1 ? "Multiple possible matches." : "Captured SQL did not match the current definition.";
                 if (line > 0)
                 {
@@ -61,8 +86,6 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             }
         }
 
-        var visitor = new TableReferences();
-        tree.Accept(visitor);
         var hits = new List<ResourceHit>();
         foreach (var entry in locks.Where(e => !e.Exchange))
         {
@@ -99,7 +122,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
         var operation = tokens.FirstOrDefault(t => t.Offset >= start && t.Offset < end &&
             t.Text.ToUpperInvariant() is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "SELECT");
-        return new(text, start, end, status, hits, confirmed) { Operation = operation?.Text.ToUpperInvariant() };
+        return new(text, start, end, status, hits, match) { Operation = operation?.Text.ToUpperInvariant() };
     }
 
     public string? Operation { get; init; }
@@ -136,7 +159,9 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             _ => $"Mode {e.Mode} is recorded. Its purpose cannot be inferred from this report."
         };
         var hit = Hits.FirstOrDefault(h => h.Entry == e && h.Offset >= Start && h.Offset < End);
-        string context = !Confirmed || hit == null
+        string context = Match == StatementMatch.Partial && hit != null
+            ? "The partially matched statement names this resource. Verify the full statement and execution plan."
+            : !Confirmed || hit == null
             ? "No verified name match in this statement. Check earlier statements, triggers and the execution plan."
             : hit.Tentative ? "A partial SQL fragment suggests a name match. Verify it in the plan."
             : $"The captured {Operation ?? "SQL"} references this resource by name.";

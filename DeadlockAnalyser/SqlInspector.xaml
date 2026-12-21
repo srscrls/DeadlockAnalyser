@@ -30,7 +30,8 @@
         <TextBlock DockPanel.Dock="Top" x:Name="Notice" Margin="0,7" TextWrapping="Wrap" Foreground="#874510"/>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <Button x:Name="Original" Click="ShowOriginal" Content="Captured SQL" Padding="8,4" Margin="0,0,10,0"/>
-            <TextBlock Background="#FFE694" Text=" Matched statement " Padding="4"/>
+            <TextBlock Background="#FFE694" Text=" Exact / captured " Padding="4"/>
+            <TextBlock Background="LightSkyBlue" Text=" Partial match " Padding="4" Margin="6,0,0,0"/>
             <TextBlock Background="#E3E7EF" Text=" Unverified line " Padding="4" Margin="6,0"/>
             <TextBlock Background="#A6E6D5" Text=" Held " Padding="4"/>
             <TextBlock Background="#FFC399" Text=" Requested " Padding="4" Margin="6,0"/>
