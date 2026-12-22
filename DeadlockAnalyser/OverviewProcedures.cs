@@ -68,12 +68,14 @@ public partial class LockOverview
             }
         }
 
+        bool complete = false;
         try
         {
             foreach (var row in rows) pendingProcedures[row.Worker.Process.Id] = Inspect(row);
             var results = await Task.WhenAll(pendingProcedures.Values);
             if (token.IsCancellationRequested) return;
             int matched = results.Count(ok => ok);
+            complete = matched == rows.Length;
             ProcedureStatus.Text = $"Procedure matches · {matched}/{rows.Length} workers" +
                 (matched < rows.Length ? " · Using captured SQL for the rest" : "");
         }
@@ -83,7 +85,7 @@ public partial class LockOverview
             {
                 procedureLookup = null;
                 pendingProcedures.Clear();
-                LoadProcedures.IsEnabled = true;
+                LoadProcedures.IsEnabled = !complete;
             }
         }
     }

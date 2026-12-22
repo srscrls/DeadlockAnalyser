@@ -112,6 +112,7 @@ public partial class LockOverview : UserControl
         KeyStatus.ToolTip = null;
         KeyStatus.Text = "Current keys only · use the original server";
         ResolveKeys.Content = "Resolve keys";
+        ResolveKeys.IsEnabled = true;
         KeyServer.IsEnabled = true;
     }
 
@@ -141,14 +142,25 @@ public partial class LockOverview : UserControl
         else DisplayRows(cycleRows, Math.Max(0, Array.FindIndex(cycleRows, r => r.Worker == selected)));
     }
 
-    private async void LookupKeys(object sender, RoutedEventArgs e)
+    internal void StopLookups()
+    {
+        ResetKeys();
+        StopProcedures();
+    }
+
+    private void LookupKeys(object sender, RoutedEventArgs e) => StartKeyLookup(automatic: false);
+
+    private async void StartKeyLookup(bool automatic)
     {
         if (lookup != null) { lookup.Cancel(); return; }
         if (capture is not { } source) return;
         var server = KeyServer.Text.Trim();
         if (server.Length == 0) { KeyStatus.Text = "Enter the original server."; return; }
-        ResetKeys();
-        RefreshCards();
+        if (!automatic)
+        {
+            ResetKeys();
+            RefreshCards();
+        }
         using var operation = new CancellationTokenSource();
         lookup = operation;
         KeyServer.IsEnabled = false;
@@ -157,6 +169,11 @@ public partial class LockOverview : UserControl
         int total = source.Resources.Count(r => r.Type == "keylock");
         try
         {
+            if (automatic)
+            {
+                KeyStatus.Text = "Preparing current key lookup…";
+                await Task.Delay(400, operation.Token);
+            }
             for (int i = 0; i < source.Resources.Length; i++)
             {
                 var resource = source.Resources[i];
@@ -198,6 +215,7 @@ public partial class LockOverview : UserControl
             {
                 lookup = null;
                 ResolveKeys.Content = "Resolve keys";
+                ResolveKeys.IsEnabled = keyValues.Count < total;
                 KeyServer.IsEnabled = true;
             }
         }
@@ -205,8 +223,7 @@ public partial class LockOverview : UserControl
 
     public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server, bool autoLoad = false)
     {
-        ResetKeys();
-        StopProcedures();
+        StopLookups();
         capture = source;
         KeyServer.Text = server;
         bool keys = source?.Resources.Any(r => r.Type == "keylock") == true;
@@ -224,6 +241,7 @@ public partial class LockOverview : UserControl
         PathPicker.IsEnabled = i > 0;
         PathPicker.SelectedIndex = 0;
         if (autoLoad && procedures) StartProcedures();
+        if (autoLoad && keys) StartKeyLookup(automatic: true);
     }
 
     public event Action<int>? CycleSelected;

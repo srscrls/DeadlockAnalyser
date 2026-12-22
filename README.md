@@ -37,10 +37,10 @@ The lookup uses the waiter’s KEY resource, database ID and HoBT to select the 
 
 A unique match is a current candidate, not proof of historical contents. Rows, permissions and physical IDs can change. Multiple matches are treated as ambiguous. No captured SQL is executed.
 
-In **Overview**, confirm the original server and choose **Resolve keys** to display the current key columns on held and requested cards. Each resource is checked separately, including keys sharing an index. The values stay visible during cycle selection and walkthroughs, and clear when you switch graphs or edit the server. Hover over the lookup status for skipped resources. No full rows are fetched by this action.
+**Auto resolve resources** is checked by default in the Extended Events import window. Selecting a deadlock looks up current key columns and procedure definitions on the source server. Clear the checkbox to skip both background reads for that import. XML imports also skip these reads. For manual lookups, confirm the SQL Server field in **Overview** and choose **Load procedures** or **Resolve keys**. Each button disables after all its lookups succeed. Changing the server resets both buttons. Switching deadlocks cancels pending lookups. Hover over the status for skipped keys. Full rows are fetched only when you open a resolved key.
 
 Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.
 
-For Extended Events imports, **Overview** reads current procedure definitions in the background for the selected graph. Hover over a held resource to see the likely acquisition line and up to 360 characters of its SQL. For XML imports, enter the original server and choose **Load procedures** to fetch all definitions together. Changing servers clears the previous results. Unavailable or unmatched definitions leave captured SQL in use.
+Hover over a held resource to see the likely acquisition line and up to 360 characters of its SQL. Unavailable or unmatched definitions leave captured SQL in use.
 
 Click an underlined procedure in **Overview** to open its first named execution frame and automatically load the current definition from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.

@@ -1,4 +1,4 @@
-﻿<Window x:Class="DeadlockAnalyser.EventWindow"
+<Window x:Class="DeadlockAnalyser.EventWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SQL Server Extended Events" Width="570" SizeToContent="Height" ResizeMode="NoResize"
@@ -36,6 +36,9 @@
                 <TextBox x:Name="Limit" Text="100" Padding="7" Margin="0,5"/>
             </StackPanel>
         </UniformGrid>
+        <CheckBox x:Name="AutoResolve" IsChecked="True" Content="Auto resolve resources" Margin="0,12,0,4"/>
+        <TextBlock Margin="20,0,0,4" TextWrapping="Wrap" Foreground="#395469"
+                   Text="When you select a deadlock, read current procedure definitions and key values from this server. Key lookups may scan eligible indexes."/>
         <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
             <TextBlock x:Name="Notice" Margin="0,8" TextWrapping="Wrap" Text="History depends on the events still retained by SQL Server."/>
         </ScrollViewer>

@@ -44,7 +44,7 @@ public partial class MainWindow
                 return ComparisonBatch.Build(input);
             });
 
-            fromEvents = false;
+            autoResolveResources = false;
             inspectionServer = "lpc:localhost";
             DisplayBatch(batch, notes);
         }
@@ -56,7 +56,7 @@ public partial class MainWindow
         var window = new EventWindow { Owner = this };
         if (window.ShowDialog() == true && window.Result is { } result)
         {
-            fromEvents = true;
+            autoResolveResources = window.AutoResolveResources;
             inspectionServer = window.SelectedServer;
             DisplayBatch(result.Batch, result.Notes);
         }

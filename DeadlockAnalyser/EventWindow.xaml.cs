@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using Microsoft.Data.SqlClient;
 
 namespace DeadlockAnalyser;
@@ -7,6 +7,7 @@ public partial class EventWindow : Window
 {
     private readonly CancellationTokenSource cancellation = new();
     public string SelectedServer { get; private set; } = "";
+    public bool AutoResolveResources => AutoResolve.IsChecked == true;
     public EventImport? Result { get; private set; }
 
     public EventWindow()
@@ -24,7 +25,7 @@ public partial class EventWindow : Window
             Notice.Text = "Enter whole numbers for days and event limit.";
             return;
         }
-        ReadEvents.IsEnabled = false;
+        AutoResolve.IsEnabled = ReadEvents.IsEnabled = false;
         Notice.Text = "Reading system_health…";
         try
         {
