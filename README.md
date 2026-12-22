@@ -39,8 +39,10 @@ A unique match is a current candidate, not proof of historical contents. Rows, p
 
 **Auto resolve resources** is checked by default in the Extended Events import window. Selecting a deadlock looks up current key columns and procedure definitions on the source server. Clear the checkbox to skip both background reads for that import. XML imports also skip these reads. For manual lookups, confirm the SQL Server field in **Overview** and choose **Load procedures** or **Resolve keys**. Each button disables after all its lookups succeed. Changing the server resets both buttons. Switching deadlocks cancels pending lookups. Hover over the status for skipped keys. Full rows are fetched only when you open a resolved key.
 
+The app caches successful lookups in memory for the current import. Key candidates belong to one deadlock and server. Procedure definitions can be shared across deadlocks on the same server when the database, schema and name match. Reimport to refresh both caches. Opening a record still checks SQL Server for the current row.
+
 Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.
 
 Hover over a held resource to see the likely acquisition line and up to 360 characters of its SQL. Unavailable or unmatched definitions leave captured SQL in use.
 
-Click an underlined procedure in **Overview** to open its first named execution frame and automatically load the current definition from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.
+Click an underlined procedure in **Overview** to open its first named execution frame and use the cached definition when available. **Load definition** reads a fresh copy from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.

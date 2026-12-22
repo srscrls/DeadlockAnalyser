@@ -9,6 +9,7 @@ namespace DeadlockAnalyser;
 
 public partial class SqlInspector : Window
 {
+    internal ResolutionCache? Cache { get; init; }
     private readonly LockRow row;
     private readonly Frame[] frames;
     private readonly CancellationTokenSource closing = new();
@@ -53,9 +54,19 @@ public partial class SqlInspector : Window
         var source = $"{Server.Text.Trim()} / {Database.Text.Trim()}.{Schema.Text.Trim()}.{Procedure.Text.Trim()}";
         try
         {
-            var text = await ProcedureReader.ReadAsync(Server.Text.Trim(), Database.Text.Trim(),
-                Schema.Text.Trim(), Procedure.Text.Trim(), closing.Token);
-            if (!closing.IsCancellationRequested) await Display(text, source, sender == this);
+            var server = Server.Text.Trim();
+            var db = Database.Text.Trim();
+            var schema = Schema.Text.Trim();
+            var name = Procedure.Text.Trim();
+            var text = sender == this ? Cache?.Definition(server, db, schema, name) : null;
+            if (text == null)
+            {
+                text = await ProcedureReader.ReadAsync(server, db, schema, name, closing.Token);
+                if (closing.IsCancellationRequested) return;
+                Cache?.Remember(server, db, schema, name, text);
+            }
+            else source += " (cached)";
+            await Display(text, source, sender == this);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or TimeoutException)

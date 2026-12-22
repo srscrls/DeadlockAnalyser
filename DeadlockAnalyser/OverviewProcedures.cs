@@ -19,15 +19,20 @@ public partial class LockOverview
         LoadProcedures.IsEnabled = true;
     }
 
-    private void ReloadProcedures(object sender, RoutedEventArgs e) => StartProcedures();
+    private void ReloadProcedures(object sender, RoutedEventArgs e) => StartProcedures(retry: true);
 
-    private async void StartProcedures()
+    private async void StartProcedures(bool cachedOnly = false, bool retry = false)
     {
         StopProcedures();
         if (graph == null) return;
         var server = KeyServer.Text.Trim();
         var rows = LockRow.Build(graph).Where(r => r.Worker.HasProcedure).ToArray();
         if (rows.Length == 0) return;
+        if (cachedOnly && !rows.Any(r =>
+        {
+            var (db, schema, name) = ProcedureReader.Address(r.Worker);
+            return Cache.Definition(server, db, schema, name) != null;
+        })) return;
         using var operation = new CancellationTokenSource();
         procedureLookup = operation;
         var token = operation.Token;
@@ -52,9 +57,16 @@ public partial class LockOverview
             var (db, schema, name) = ProcedureReader.Address(worker);
             try
             {
-                if (!reads.TryGetValue((db, schema, name), out var read))
-                    reads[(db, schema, name)] = read = Read(db, schema, name);
-                var text = await read;
+                var text = retry ? null : Cache.Definition(server, db, schema, name);
+                if (text == null)
+                {
+                    if (cachedOnly) return false;
+                    if (!reads.TryGetValue((db, schema, name), out var read))
+                        reads[(db, schema, name)] = read = Read(db, schema, name);
+                    text = await read;
+                    token.ThrowIfCancellationRequested();
+                    Cache.Remember(server, db, schema, name, text);
+                }
                 var locks = row.Held.Concat(row.Requested).ToArray();
                 var result = await Task.Run(() => SqlInspection.Create(frame, text, locks), token);
                 if (token.IsCancellationRequested || result.Match == StatementMatch.Unverified) return false;

@@ -45,7 +45,7 @@ public partial class MainWindow : Window
     {
         if (Summary.SelectedItem is not GraphRow source) return;
         var row = LockRow.Build(new GraphDetails(source.Graph)).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
-        var inspector = new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this };
+        var inspector = new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this, Cache = Overview.Cache };
         if (procedureFrame.HasValue) inspector.ProcedureExplanation += Overview.RememberExplanation;
         inspector.ShowDialog();
     }

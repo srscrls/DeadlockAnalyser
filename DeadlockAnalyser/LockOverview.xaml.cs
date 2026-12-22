@@ -100,6 +100,14 @@ public partial class LockOverview : UserControl
     private void TraceCard(object sender, System.Windows.Input.MouseEventArgs e) =>
         Arrows.Update(OverviewGrid);
 
+    internal ResolutionCache Cache { get; private set; } = new();
+
+    internal void BeginImport()
+    {
+        StopLookups();
+        Cache = new();
+    }
+
     private DeadlockGraph? capture;
     private CancellationTokenSource? lookup;
     private readonly Dictionary<int, string> keyValues = [];
@@ -156,11 +164,7 @@ public partial class LockOverview : UserControl
         if (capture is not { } source) return;
         var server = KeyServer.Text.Trim();
         if (server.Length == 0) { KeyStatus.Text = "Enter the original server."; return; }
-        if (!automatic)
-        {
-            ResetKeys();
-            RefreshCards();
-        }
+        KeyStatus.ToolTip = null;
         using var operation = new CancellationTokenSource();
         lookup = operation;
         KeyServer.IsEnabled = false;
@@ -177,7 +181,7 @@ public partial class LockOverview : UserControl
             for (int i = 0; i < source.Resources.Length; i++)
             {
                 var resource = source.Resources[i];
-                if (resource.Type != "keylock") continue;
+                if (resource.Type != "keylock" || keyValues.ContainsKey(i+1)) continue;
                 operation.Token.ThrowIfCancellationRequested();
                 var target = ResourceLocator.From(source, resource);
                 KeyStatus.Text = $"Resolving R{i+1} on {target.Database}…";
@@ -186,7 +190,11 @@ public partial class LockOverview : UserControl
                     var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", source,
                         target, false, operation.Token);
                     operation.Token.ThrowIfCancellationRequested();
-                    if (result.Key != null) keyValues[i+1] = result.Key;
+                    if (result.Key != null)
+                    {
+                        keyValues[i+1] = result.Key;
+                        Cache.RememberKey(source, server, i+1, result.Key);
+                    }
                     else failures.Add($"R{i+1} · {result.Report}");
                 }
                 catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or ArgumentException or InvalidOperationException or TimeoutException)
@@ -204,7 +212,6 @@ public partial class LockOverview : UserControl
         {
             if (lookup == operation)
             {
-                keyValues.Clear();
                 RefreshCards();
                 KeyStatus.Text = "Lookup cancelled.";
             }
@@ -233,6 +240,15 @@ public partial class LockOverview : UserControl
         LoadProcedures.Visibility = procedures ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
+        if (keys && source != null)
+        {
+            var saved = Cache.Keys(source, server.Trim());
+            foreach (var item in saved) keyValues[item.Key] = item.Value;
+            int total = source.Resources.Count(r => r.Type == "keylock");
+            ResolveKeys.IsEnabled = saved.Count < total;
+            if (saved.Count > 0)
+                KeyStatus.Text = $"{saved.Count} of {total} cached key candidates · historical values may differ";
+        }
         PathPicker.Items.Clear();
         PathPicker.Items.Add("All workers");
         int i = 0;
@@ -240,8 +256,8 @@ public partial class LockOverview : UserControl
             PathPicker.Items.Add($"Cycle {++i} · {path.Length} workers");
         PathPicker.IsEnabled = i > 0;
         PathPicker.SelectedIndex = 0;
-        if (autoLoad && procedures) StartProcedures();
-        if (autoLoad && keys) StartKeyLookup(automatic: true);
+        if (procedures) StartProcedures(cachedOnly: !autoLoad);
+        if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
     }
 
     public event Action<int>? CycleSelected;
