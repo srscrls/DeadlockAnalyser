@@ -193,13 +193,30 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static string Purpose(string? operation, string mode)
+    {
+        if (operation == "SELECT")
+            return mode is "S" or "IS"
+                ? "The SELECT likely needs shared access to read matching data."
+                : "Check the SELECT for locking hints or earlier writes.";
+        if (operation is not ("INSERT" or "UPDATE" or "DELETE" or "MERGE")) return "";
+        if (mode is "S" or "IS") return $"The {operation} may read source rows or validate a foreign key.";
+        return operation switch
+        {
+            "UPDATE" => "The UPDATE may lock qualifying rows and affected index entries.",
+            "INSERT" => "The INSERT may protect new rows and their index entries.",
+            "DELETE" => "The DELETE may protect rows and index entries being removed.",
+            _ => "The MERGE may lock matching rows and maintain indexes for the selected action."
+        };
+    }
+
     public string Explain(LockEntry e)
     {
         if (e.Exchange)
             return $"Parallel workers coordinate at plan node {e.Resource.Resource.NodeId}. {e.Location}. This is an exchange dependency, not a lock.";
         string reason = e.Mode switch
         {
-            "S" => "Shared (S) protects data being read from conflicting writes. Reads can occur inside writes and constraint checks.",
+            "S" => "Shared (S) protects data being read from conflicting writes.",
             "U" => "Update (U) reserves a candidate for modification while SQL Server checks which rows qualify.",
             "X" => "Exclusive (X) protects a modification to data or an index entry against conflicting access.",
             "IX" => "Intent exclusive (IX) signals planned or existing writes at a finer level, such as keys on a page.",
@@ -210,22 +227,28 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             "Sch-M" => "Schema modification requires exclusive access to change the object definition.",
             _ => $"Mode {e.Mode} is recorded. Its purpose cannot be inferred from this report."
         };
+        reason += e.Resource.Resource.Type switch
+        {
+            "keylock" => " This lock covers an index key.",
+            "pagelock" => " This lock covers a page, so different rows on that page can conflict.",
+            "objectlock" => " This lock applies at object scope. Intent locks signal finer-grained activity.",
+            "ridlock" => " This identifies a row in a heap.",
+            _ => ""
+        };
         if (Acquisitions.FirstOrDefault(a => a.Entry == e) is { } acquisition)
-            return $"{reason} {acquisition.Summary}";
+            return $"{acquisition.Summary} {Purpose(acquisition.Operation, e.Mode)} {reason}";
         var hit = Hits.FirstOrDefault(h => h.Entry == e && h.Offset >= Start && h.Offset < End);
         string context = Match == StatementMatch.Partial && hit != null
-            ? "The partially matched statement names this resource. Verify the full statement and execution plan."
+            ? "Partial SQL match on this resource."
             : !Confirmed || hit == null
             ? "No verified name match in this statement. Check earlier statements, triggers and the execution plan."
             : hit.Tentative ? "A partial SQL fragment suggests a name match. Verify it in the plan."
             : $"The captured {Operation ?? "SQL"} references this resource by name.";
-        if (hit != null && Confirmed && !hit.Tentative && Operation is "INSERT" or "UPDATE" or "DELETE" or "MERGE")
-        {
-            if (e.Mode == "S") context += " Check source reads, joins and foreign-key validation in this write.";
-            if (e.Mode is "X" or "IX") context += " Check the write target and any indexes maintained by this operation.";
-        }
+        if (hit != null && Match != StatementMatch.Unverified && !hit.Tentative && e.Pending)
+            context += " " + Purpose(Operation, e.Mode);
+        if (!e.Pending) context += " The current statement may have inherited this lock from earlier work.";
         if (e.Link.Request.RequestType == "convert") context += " The worker requested a mode change.";
         if (e.Link.Role == "Owner" && e.Pending) context += " The owner list shows a queued request, not proof of a grant.";
-        return $"{reason} {context}";
+        return $"{context} {reason}";
     }
 }

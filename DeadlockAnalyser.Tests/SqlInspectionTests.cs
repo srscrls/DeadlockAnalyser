@@ -81,6 +81,38 @@ public class SqlInspectionTests
         Assert.That(result.Acquisitions, Is.Empty);
     }
 
+    [TestCase("X", "S", null, true)]
+    [TestCase("S", "U", null, false)]
+    [TestCase("U", "U", null, true)]
+    [TestCase("IX", "IX", null, false)]
+    [TestCase("SIX", "S", null, true)]
+    [TestCase("X", "S", "convert", false)]
+    [TestCase("X", "S", "wait", false)]
+    [TestCase("Unknown", "S", null, false)]
+    public void OnlyReportsKnownConflictsWithGrantedOwners(string mode, string request, string? type, bool blocks)
+    {
+        var wait = Key(request, "Waiter");
+        var owner = new RequestDetails(new("other", mode, type), "Owner", null, null);
+        var self = new RequestDetails(new("p", "X", null), "Owner", null, null);
+        var resource = wait.Resource with { Requests = [wait.Link, owner, self] };
+        var evidence = LockExplanation.Evidence(wait with { Resource = resource, KeyValue = "Id=72" });
+        Assert.That(evidence.Contains("Blocked by other"), Is.EqualTo(blocks));
+        Assert.That(evidence, Does.Contain("Id=72").And.Not.Contain("Blocked by p"));
+        Assert.That(LockExplanation.Evidence(new(1, resource, owner)).Contains("Blocks p"), Is.EqualTo(blocks));
+    }
+
+    [TestCase("SELECT * FROM dbo.Orders", "S", "shared access")]
+    [TestCase("UPDATE dbo.Orders SET Id=2", "X", "qualifying rows")]
+    [TestCase("DELETE FROM dbo.Orders", "X", "being removed")]
+    [TestCase("INSERT INTO dbo.Orders VALUES (2)", "X", "new rows")]
+    [TestCase("MERGE dbo.Orders AS t USING dbo.Source AS s ON t.Id=s.Id WHEN MATCHED THEN DELETE;", "X", "selected action")]
+    public void ExplainsWaitingOperation(string sql, string mode, string expected)
+    {
+        var entry = Key(mode, "Waiter");
+        var inspection = SqlInspection.Create(new(null, null, sql), null, [entry]);
+        Assert.That(inspection.Explain(entry), Does.Contain(expected));
+    }
+
     [Test]
     public void ChangedDefinitionUsesUnverifiedLine()
     {

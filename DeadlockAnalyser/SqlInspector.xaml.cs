@@ -82,10 +82,11 @@ public partial class SqlInspector : Window
         if (result.Acquisitions.Count > 0)
             Notice.Text += "  " + string.Join(" · ", result.Acquisitions.Select(a =>
                 $"Likely acquisition of {a.Entry.Reference} ({a.Entry.Mode}) on line {a.Line}."));
+        Advice.Text = LockExplanation.Advice(row);
         Reasons.ItemsSource = locks.Select(e => new
         {
             Title = $"{e.Reference} · {(e.Pending ? "Requested" : "Held")} · {e.Mode} · {e.Name}",
-            Detail = $"{e.Location} {e.PeerSummary}",
+            Detail = LockExplanation.Evidence(e),
             Explanation = result.Explain(e)
         }).ToArray();
         RenderSource(result);
