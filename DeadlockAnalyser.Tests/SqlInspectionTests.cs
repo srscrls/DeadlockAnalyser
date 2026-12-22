@@ -63,7 +63,18 @@ public class SqlInspectionTests
         Assert.That(sql[acquisition.Start..acquisition.End], Is.EqualTo(write));
         Assert.That(result.Match, Is.EqualTo(expected));
         Assert.That(sql[result.Start..result.End], Is.EqualTo(read + "@id2"));
+        Assert.That(result.TooltipExplanation(held), Does.Contain(write).And.Not.Contain(read));
         Assert.That(result.Explain(held), Does.Contain("UPDATE").And.Contain("Likely"));
+    }
+
+    [Test]
+    public void TooltipDoesNotQuoteAnAmbiguousWrite()
+    {
+        const string read = "SELECT * FROM dbo.Orders";
+        var sql = $"CREATE PROC dbo.P AS\nDELETE dbo.Orders WHERE Id=1; DELETE dbo.Orders WHERE Id=2;\n{read}";
+        var held = Key();
+        var result = SqlInspection.Create(new("dbo.P", "3", read), sql, [held]);
+        Assert.That(result.TooltipExplanation(held), Does.Not.Contain("DELETE").And.Not.Contain("Likely held"));
     }
 
     [TestCase("UPDATE dbo.Orders SET Id=1; COMMIT;")]

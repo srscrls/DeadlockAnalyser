@@ -1,0 +1,90 @@
+using DeadlockAnalyser.Core;
+using Microsoft.Data.SqlClient;
+using System.Windows;
+
+namespace DeadlockAnalyser;
+
+public partial class LockOverview
+{
+    private CancellationTokenSource? procedureLookup;
+    private readonly Dictionary<string, Task<bool>> pendingProcedures = [];
+
+    internal void StopProcedures()
+    {
+        procedureLookup?.Cancel();
+        procedureLookup = null;
+        pendingProcedures.Clear();
+        explanations.Clear();
+        ProcedureStatus.Text = "";
+        LoadProcedures.IsEnabled = true;
+    }
+
+    private void ReloadProcedures(object sender, RoutedEventArgs e) => StartProcedures();
+
+    private async void StartProcedures()
+    {
+        StopProcedures();
+        if (graph == null) return;
+        var server = KeyServer.Text.Trim();
+        var rows = LockRow.Build(graph).Where(r => r.Worker.HasProcedure).ToArray();
+        if (rows.Length == 0) return;
+        using var operation = new CancellationTokenSource();
+        procedureLookup = operation;
+        var token = operation.Token;
+        LoadProcedures.IsEnabled = false;
+        ProcedureStatus.Text = "Reading procedure definitions…";
+        using var limit = new SemaphoreSlim(3);
+        var reads = new Dictionary<(string, string, string), Task<string>>();
+        async Task<string> Read(string db, string schema, string name)
+        {
+            await limit.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                return await Task.Run(() => ProcedureReader.ReadAsync(server, db, schema, name, token), token);
+            }
+            finally { limit.Release(); }
+        }
+
+        async Task<bool> Inspect(LockRow row)
+        {
+            var worker = row.Worker;
+            var frame = worker.Process.Frames[worker.ProcedureFrameIndex];
+            var (db, schema, name) = ProcedureReader.Address(worker);
+            try
+            {
+                if (!reads.TryGetValue((db, schema, name), out var read))
+                    reads[(db, schema, name)] = read = Read(db, schema, name);
+                var text = await read;
+                var locks = row.Held.Concat(row.Requested).ToArray();
+                var result = await Task.Run(() => SqlInspection.Create(frame, text, locks), token);
+                if (token.IsCancellationRequested || result.Match == StatementMatch.Unverified) return false;
+                foreach (var entry in locks) RememberExplanation(entry, result.TooltipExplanation(entry));
+                return true;
+            }
+            catch (Exception ex) when (ex is SqlException or InvalidOperationException or ArgumentException
+                or TimeoutException or OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        try
+        {
+            foreach (var row in rows) pendingProcedures[row.Worker.Process.Id] = Inspect(row);
+            var results = await Task.WhenAll(pendingProcedures.Values);
+            if (token.IsCancellationRequested) return;
+            int matched = results.Count(ok => ok);
+            ProcedureStatus.Text = $"Procedure matches · {matched}/{rows.Length} workers" +
+                (matched < rows.Length ? " · Using captured SQL for the rest" : "");
+        }
+        finally
+        {
+            if (procedureLookup == operation)
+            {
+                procedureLookup = null;
+                pendingProcedures.Clear();
+                LoadProcedures.IsEnabled = true;
+            }
+        }
+    }
+}

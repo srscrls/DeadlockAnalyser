@@ -210,6 +210,15 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         };
     }
 
+    public string TooltipExplanation(LockEntry entry)
+    {
+        var reason = Explain(entry);
+        var acquisition = Acquisitions.FirstOrDefault(a => a.Entry == entry);
+        if (acquisition == null) return reason;
+        var sql = Text[acquisition.Start..acquisition.End].Trim();
+        return reason + Environment.NewLine + (sql.Length > 360 ? sql[..360] + "…" : sql);
+    }
+
     public string Explain(LockEntry e)
     {
         if (e.Exchange)

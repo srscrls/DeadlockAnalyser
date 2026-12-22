@@ -91,7 +91,7 @@ public partial class SqlInspector : Window
             Explanation = result.Explain(e)
         }).ToArray();
         if (initialLookup)
-            foreach (var entry in locks) ProcedureExplanation?.Invoke(entry, result.Explain(entry));
+            foreach (var entry in locks) ProcedureExplanation?.Invoke(entry, result.TooltipExplanation(entry));
         RenderSource(result);
     }
 

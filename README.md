@@ -41,4 +41,6 @@ In **Overview**, confirm the original server and choose **Resolve keys** to disp
 
 Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.
 
+For Extended Events imports, **Overview** reads current procedure definitions in the background for the selected graph. Hover over a held resource to see the likely acquisition line and up to 360 characters of its SQL. For XML imports, enter the original server and choose **Load procedures** to fetch all definitions together. Changing servers clears the previous results. Unavailable or unmatched definitions leave captured SQL in use.
+
 Click an underlined procedure in **Overview** to open its first named execution frame and automatically load the current definition from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.

@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => Overview.StopProcedures();
         Overview.CycleSelected += index => AnalysisPicker.SelectedIndex = index;
     }
 
@@ -24,7 +25,7 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         cycleList = details == null ? new([], false) : CycleList.Build(details);
         LoadAnalysis();
-        Overview.ShowGraph(details, cycleList, (Summary.SelectedItem as GraphRow)?.Graph, inspectionServer);
+        Overview.ShowGraph(details, cycleList, (Summary.SelectedItem as GraphRow)?.Graph, inspectionServer, fromEvents);
         if (details is null) return;
 
         Workers.SelectedItem = details.Processes.FirstOrDefault(p => p.IsVictim) ?? details.Processes[0];
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
         Locks.SelectedIndex = 0;
     }
 
+    private bool fromEvents;
     private string inspectionServer = "lpc:localhost";
 
     private void InspectProcess(object sender, RoutedEventArgs e)

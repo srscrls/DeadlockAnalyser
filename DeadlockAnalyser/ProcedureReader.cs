@@ -5,6 +5,14 @@ namespace DeadlockAnalyser;
 
 public static class ProcedureReader
 {
+    internal static (string Database, string Schema, string Name) Address(DeadlockAnalyser.Core.ProcessDetails worker)
+    {
+        var parts = worker.Procedure.Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
+        var db = parts.ElementAtOrDefault(2);
+        if (db == null || Guid.TryParse(db, out _)) db = worker.Process.Attributes.GetValueOrDefault("currentdbname");
+        return (db ?? "", parts.ElementAtOrDefault(1) ?? "dbo", parts[0]);
+    }
+
     public static async Task<string> ReadAsync(string server, string database, string schema, string name, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(server) || new[] { database, schema, name }.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 128))

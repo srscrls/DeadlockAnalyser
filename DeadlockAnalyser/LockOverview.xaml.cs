@@ -67,6 +67,7 @@ public partial class LockOverview : UserControl
 
         Add($"{entry.Reference} · {(entry.Pending ? "Requested" : "Held")} · {entry.Mode} · {entry.Name}", true);
         Add(LockExplanation.Evidence(entry));
+        pendingProcedures.TryGetValue(entry.Link.Request.ProcessId, out var pending);
         if (!explanations.TryGetValue(CardKey(entry), out var reason))
         {
             var process = entry.Link.Participant?.Process;
@@ -76,7 +77,11 @@ public partial class LockOverview : UserControl
                 !ReferenceEquals(target.DataContext, entry)) return;
             explanations.TryAdd(CardKey(entry), reason);
         }
-        Add(reason);
+        var explanation = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) };
+        body.Children.Add(explanation);
+        explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
+        if (pending != null && await pending && tip.Content == body)
+            explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
         Add($"{entry.Resource.Resource.Type} · {entry.Resource.Resource.Id} · {entry.Link.Role} {entry.Link.Request.RequestType}");
     }
 
@@ -112,7 +117,7 @@ public partial class LockOverview : UserControl
 
     private void ServerChanged(object sender, RoutedEventArgs e)
     {
-        explanations.Clear();
+        StopProcedures();
         if (keyValues.Count > 0)
         {
             ResetKeys();
@@ -198,13 +203,17 @@ public partial class LockOverview : UserControl
         }
     }
 
-    public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server)
+    public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server, bool autoLoad = false)
     {
         ResetKeys();
-        explanations.Clear();
+        StopProcedures();
         capture = source;
         KeyServer.Text = server;
-        KeyTools.Visibility = source?.Resources.Any(r => r.Type == "keylock") == true ? Visibility.Visible : Visibility.Collapsed;
+        bool keys = source?.Resources.Any(r => r.Type == "keylock") == true;
+        bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
+        KeyTools.Visibility = keys || procedures ? Visibility.Visible : Visibility.Collapsed;
+        ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
+        LoadProcedures.Visibility = procedures ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
         PathPicker.Items.Clear();
@@ -214,6 +223,7 @@ public partial class LockOverview : UserControl
             PathPicker.Items.Add($"Cycle {++i} · {path.Length} workers");
         PathPicker.IsEnabled = i > 0;
         PathPicker.SelectedIndex = 0;
+        if (autoLoad && procedures) StartProcedures();
     }
 
     public event Action<int>? CycleSelected;
