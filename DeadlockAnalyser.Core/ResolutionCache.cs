@@ -19,6 +19,14 @@ public sealed class ResolutionCache
     public void RememberKey(DeadlockGraph graph, string server, int number, string value) =>
         Values(graph, server)[number] = value;
 
+    public void Invalidate(DeadlockGraph graph, string server,
+        IEnumerable<(string Database, string Schema, string Name)> procedures)
+    {
+        if (keys.TryGetValue(graph, out var servers)) servers.Remove(server);
+        foreach (var (db, schema, name) in procedures)
+            definitions.Remove((server, db, schema, name));
+    }
+
     public string? Definition(string server, string db, string schema, string name) =>
         definitions.GetValueOrDefault((server, db, schema, name));
 

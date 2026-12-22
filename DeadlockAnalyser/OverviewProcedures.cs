@@ -35,6 +35,7 @@ public partial class LockOverview
         })) return;
         using var operation = new CancellationTokenSource();
         procedureLookup = operation;
+        UpdateRefreshButton();
         var token = operation.Token;
         LoadProcedures.IsEnabled = false;
         ProcedureStatus.Text = "Reading procedure definitions…";
@@ -96,6 +97,7 @@ public partial class LockOverview
             if (procedureLookup == operation)
             {
                 procedureLookup = null;
+                UpdateRefreshButton();
                 pendingProcedures.Clear();
                 LoadProcedures.IsEnabled = !complete;
             }

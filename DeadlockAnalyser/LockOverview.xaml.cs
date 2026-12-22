@@ -137,6 +137,7 @@ public partial class LockOverview : UserControl
             KeyStatus.Text = "Current keys only · use the original server";
             KeyStatus.ToolTip = null;
         }
+        UpdateRefreshButton();
     }
 
     private void RefreshCards()
@@ -156,6 +157,21 @@ public partial class LockOverview : UserControl
         StopProcedures();
     }
 
+    private void UpdateRefreshButton() =>
+        RefreshResources.IsEnabled = capture != null && lookup == null && procedureLookup == null &&
+            !string.IsNullOrWhiteSpace(KeyServer.Text);
+
+    private void RefreshSelected(object sender, RoutedEventArgs e)
+    {
+        if (capture == null || graph == null || !RefreshResources.IsEnabled) return;
+        var procedures = graph.Processes.Where(p => p.HasProcedure).Select(ProcedureReader.Address);
+        Cache.Invalidate(capture, KeyServer.Text.Trim(), procedures);
+        StopLookups();
+        RefreshCards();
+        if (graph.Processes.Any(p => p.HasProcedure)) StartProcedures();
+        if (capture.Resources.Any(r => r.Type == "keylock")) StartKeyLookup(automatic: false);
+    }
+
     private void LookupKeys(object sender, RoutedEventArgs e) => StartKeyLookup(automatic: false);
 
     private async void StartKeyLookup(bool automatic)
@@ -167,6 +183,7 @@ public partial class LockOverview : UserControl
         KeyStatus.ToolTip = null;
         using var operation = new CancellationTokenSource();
         lookup = operation;
+        UpdateRefreshButton();
         KeyServer.IsEnabled = false;
         ResolveKeys.Content = "Cancel";
         var failures = new List<string>();
@@ -221,6 +238,7 @@ public partial class LockOverview : UserControl
             if (lookup == operation)
             {
                 lookup = null;
+                UpdateRefreshButton();
                 ResolveKeys.Content = "Resolve keys";
                 ResolveKeys.IsEnabled = keyValues.Count < total;
                 KeyServer.IsEnabled = true;
@@ -256,6 +274,7 @@ public partial class LockOverview : UserControl
             PathPicker.Items.Add($"Cycle {++i} · {path.Length} workers");
         PathPicker.IsEnabled = i > 0;
         PathPicker.SelectedIndex = 0;
+        UpdateRefreshButton();
         if (procedures) StartProcedures(cachedOnly: !autoLoad);
         if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
     }

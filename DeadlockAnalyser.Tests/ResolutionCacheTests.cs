@@ -20,6 +20,29 @@ public class ResolutionCacheTests
     }
 
     [Test]
+    public void RefreshOnlyInvalidatesSelectedKeysAndNamedProceduresOnTheChosenServer()
+    {
+        var selected = new DeadlockGraph([], [], []);
+        var other = selected with { };
+        var cache = new ResolutionCache();
+        cache.RememberKey(selected, "A", 1, "Id=4");
+        cache.RememberKey(selected, "B", 1, "Id=5");
+        cache.RememberKey(other, "A", 1, "Id=6");
+        cache.Remember("A", "db", "dbo", "P", "old");
+        cache.Remember("B", "db", "dbo", "P", "other server");
+        cache.Remember("A", "db", "dbo", "Q", "other procedure");
+
+        cache.Invalidate(selected, "A", [("db", "dbo", "P")]);
+
+        Assert.That(cache.Keys(selected, "A"), Is.Empty);
+        Assert.That(cache.Keys(selected, "B")[1], Is.EqualTo("Id=5"));
+        Assert.That(cache.Keys(other, "A")[1], Is.EqualTo("Id=6"));
+        Assert.That(cache.Definition("A", "db", "dbo", "P"), Is.Null);
+        Assert.That(cache.Definition("B", "db", "dbo", "P"), Is.EqualTo("other server"));
+        Assert.That(cache.Definition("A", "db", "dbo", "Q"), Is.EqualTo("other procedure"));
+    }
+
+    [Test]
     public void DefinitionsRequireTheSameServerDatabaseSchemaAndName()
     {
         var cache = new ResolutionCache();
