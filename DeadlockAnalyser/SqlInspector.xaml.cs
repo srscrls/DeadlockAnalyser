@@ -12,6 +12,7 @@ public partial class SqlInspector : Window
     private readonly LockRow row;
     private readonly Frame[] frames;
     private readonly CancellationTokenSource closing = new();
+    internal event Action<LockEntry, string>? ProcedureExplanation;
     private int revision;
 
     public SqlInspector(LockRow worker, string server, int? procedureFrame = null)
@@ -54,7 +55,7 @@ public partial class SqlInspector : Window
         {
             var text = await ProcedureReader.ReadAsync(Server.Text.Trim(), Database.Text.Trim(),
                 Schema.Text.Trim(), Procedure.Text.Trim(), closing.Token);
-            if (!closing.IsCancellationRequested) await Display(text, source);
+            if (!closing.IsCancellationRequested) await Display(text, source, sender == this);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or TimeoutException)
@@ -68,7 +69,7 @@ public partial class SqlInspector : Window
         finally { ConnectionFields.IsEnabled = Frames.IsEnabled = Original.IsEnabled = true; }
     }
 
-    private async Task Display(string? definition, string source = "")
+    private async Task Display(string? definition, string source = "", bool initialLookup = false)
     {
         int current = ++revision;
         var frame = frames[Frames.SelectedIndex];
@@ -89,6 +90,8 @@ public partial class SqlInspector : Window
             Detail = LockExplanation.Evidence(e),
             Explanation = result.Explain(e)
         }).ToArray();
+        if (initialLookup)
+            foreach (var entry in locks) ProcedureExplanation?.Invoke(entry, result.Explain(entry));
         RenderSource(result);
     }
 

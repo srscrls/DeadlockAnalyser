@@ -3,7 +3,11 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <DataTemplate x:Key="Entry">
-            <Border Loaded="CardLoaded" Unloaded="CardUnloaded" MouseEnter="TraceCard" MouseLeave="TraceCard" Margin="4,3" Padding="7" CornerRadius="5" ToolTip="{Binding Tooltip}">
+            <Border Loaded="CardLoaded" Unloaded="CardUnloaded" MouseEnter="TraceCard" MouseLeave="TraceCard" Margin="4,3" Padding="7" CornerRadius="5" ToolTipService.ShowDuration="30000">
+                <Border.ToolTip>
+                    <ToolTip Opened="ShowExplanation" MaxWidth="420" Padding="12" FontSize="13"
+                             Background="White" Foreground="#203849" BorderBrush="#B8CBD5"/>
+                </Border.ToolTip>
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Background" Value="#E3F4EF"/>

@@ -43,6 +43,43 @@ public partial class LockOverview : UserControl
             main.InspectWorker(row.Worker);
     }
 
+    private readonly Dictionary<(string Process, int Resource, string Role, string Mode), string> explanations = [];
+
+    private static (string, int, string, string) CardKey(LockEntry entry) =>
+        (entry.Link.Request.ProcessId, entry.Number, entry.Link.Role, entry.Mode);
+
+    internal void RememberExplanation(LockEntry entry, string explanation) =>
+        explanations[CardKey(entry)] = explanation;
+
+    private async void ShowExplanation(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ToolTip { PlacementTarget: FrameworkElement { DataContext: LockEntry entry } } tip)
+            return;
+
+        var body = new StackPanel();
+        tip.Content = body;
+        void Add(string text, bool heading = false) => body.Children.Add(new TextBlock
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap,
+            FontWeight = heading ? FontWeights.SemiBold : FontWeights.Normal,
+            Margin = new Thickness(0, heading ? 0 : 6, 0, 0)
+        });
+
+        Add($"{entry.Reference} · {(entry.Pending ? "Requested" : "Held")} · {entry.Mode} · {entry.Name}", true);
+        Add(LockExplanation.Evidence(entry));
+        if (!explanations.TryGetValue(CardKey(entry), out var reason))
+        {
+            var process = entry.Link.Participant?.Process;
+            var frame = process?.Frames.FirstOrDefault() ?? new DeadlockAnalyser.Core.Frame(null, null, process?.InputBuffer ?? "");
+            reason = await Task.Run(() => SqlInspection.Create(frame, null, [entry]).Explain(entry));
+            if (!tip.IsOpen || tip.Content != body || tip.PlacementTarget is not FrameworkElement target ||
+                !ReferenceEquals(target.DataContext, entry)) return;
+            explanations.TryAdd(CardKey(entry), reason);
+        }
+        Add(reason);
+        Add($"{entry.Resource.Resource.Type} · {entry.Resource.Resource.Id} · {entry.Link.Role} {entry.Link.Request.RequestType}");
+    }
+
     private void CardLoaded(object sender, System.Windows.RoutedEventArgs e)
     {
         Arrows.Register((Border)sender);
@@ -75,6 +112,7 @@ public partial class LockOverview : UserControl
 
     private void ServerChanged(object sender, RoutedEventArgs e)
     {
+        explanations.Clear();
         if (keyValues.Count > 0)
         {
             ResetKeys();
@@ -163,6 +201,7 @@ public partial class LockOverview : UserControl
     public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server)
     {
         ResetKeys();
+        explanations.Clear();
         capture = source;
         KeyServer.Text = server;
         KeyTools.Visibility = source?.Resources.Any(r => r.Type == "keylock") == true ? Visibility.Visible : Visibility.Collapsed;
