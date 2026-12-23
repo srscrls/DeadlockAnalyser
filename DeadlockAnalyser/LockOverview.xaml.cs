@@ -48,8 +48,36 @@ public partial class LockOverview : UserControl
     private static (string, int, string, string) CardKey(LockEntry entry) =>
         (entry.Link.Request.ProcessId, entry.Number, entry.Link.Role, entry.Mode);
 
-    internal void RememberExplanation(LockEntry entry, string explanation) =>
-        explanations[CardKey(entry)] = explanation;
+    private readonly Dictionary<(string, int, string, string), string> operations = [];
+    private readonly HashSet<TextBlock> badges = [];
+
+    private void BadgeLoaded(object sender, RoutedEventArgs e)
+    {
+        badges.Add((TextBlock)sender);
+        UpdateBadge((TextBlock)sender);
+    }
+
+    private void BadgeUnloaded(object sender, RoutedEventArgs e) => badges.Remove((TextBlock)sender);
+    private void BadgeChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateBadge((TextBlock)sender);
+    private void UpdateBadges()
+    {
+        foreach (var badge in badges) UpdateBadge(badge);
+    }
+
+    private void UpdateBadge(TextBlock badge)
+    {
+        badge.Text = badge.DataContext is LockEntry e ? operations.GetValueOrDefault(CardKey(e), "") : "";
+        badge.Visibility = badge.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void RememberExplanation(LockEntry entry, string explanation, StatementLock? match)
+    {
+        var key = CardKey(entry);
+        explanations[key] = explanation;
+        if (match == null) operations.Remove(key);
+        else operations[key] = match.Operation + (match.Inferred ? " · likely" : "");
+        UpdateBadges();
+    }
 
     private async void ShowExplanation(object sender, RoutedEventArgs args)
     {
@@ -80,7 +108,8 @@ public partial class LockOverview : UserControl
         var explanation = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) };
         body.Children.Add(explanation);
         explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
-        if (pending != null && await pending && tip.Content == body)
+        if (pending != null) await pending;
+        if (tip.Content == body)
             explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
         Add($"{entry.Resource.Resource.Type} · {entry.Resource.Resource.Id} · {entry.Link.Role} {entry.Link.Request.RequestType}");
     }
@@ -164,11 +193,11 @@ public partial class LockOverview : UserControl
     private void RefreshSelected(object sender, RoutedEventArgs e)
     {
         if (capture == null || graph == null || !RefreshResources.IsEnabled) return;
-        var procedures = graph.Processes.Where(p => p.HasProcedure).Select(ProcedureReader.Address);
+        var procedures = graph.Processes.SelectMany(p => p.Process.Frames.Where(ProcedureReader.Named).Select(f => ProcedureReader.Address(p, f)));
         Cache.Invalidate(capture, KeyServer.Text.Trim(), procedures);
         StopLookups();
         RefreshCards();
-        if (graph.Processes.Any(p => p.HasProcedure)) StartProcedures();
+        StartProcedures();
         if (capture.Resources.Any(r => r.Type == "keylock")) StartKeyLookup(automatic: false);
     }
 
@@ -275,7 +304,7 @@ public partial class LockOverview : UserControl
         PathPicker.IsEnabled = i > 0;
         PathPicker.SelectedIndex = 0;
         UpdateRefreshButton();
-        if (procedures) StartProcedures(cachedOnly: !autoLoad);
+        if (details != null) StartProcedures(cachedOnly: !autoLoad);
         if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
     }
 

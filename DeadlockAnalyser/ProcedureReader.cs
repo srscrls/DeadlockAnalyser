@@ -5,9 +5,14 @@ namespace DeadlockAnalyser;
 
 public static class ProcedureReader
 {
-    internal static (string Database, string Schema, string Name) Address(DeadlockAnalyser.Core.ProcessDetails worker)
+    internal static bool Named(DeadlockAnalyser.Core.Frame frame) =>
+        !string.IsNullOrWhiteSpace(frame.Procedure) &&
+        !string.Equals(frame.Procedure, "adhoc", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(frame.Procedure, "unknown", StringComparison.OrdinalIgnoreCase);
+
+    internal static (string Database, string Schema, string Name) Address(DeadlockAnalyser.Core.ProcessDetails worker, DeadlockAnalyser.Core.Frame frame)
     {
-        var parts = worker.Procedure.Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
+        var parts = frame.Procedure!.Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
         var db = parts.ElementAtOrDefault(2);
         if (db == null || Guid.TryParse(db, out _)) db = worker.Process.Attributes.GetValueOrDefault("currentdbname");
         return (db ?? "", parts.ElementAtOrDefault(1) ?? "dbo", parts[0]);

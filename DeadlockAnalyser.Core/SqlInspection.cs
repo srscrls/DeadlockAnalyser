@@ -122,14 +122,37 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
         var operation = tokens.FirstOrDefault(t => t.Offset >= start && t.Offset < end &&
             t.Text.ToUpperInvariant() is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "SELECT");
+        var active = visitor.Statements.FirstOrDefault(s => s.StartOffset == (definition == null ? tokens.FirstOrDefault()?.Offset : start));
+        var block = active == null ? null : visitor.Blocks.FirstOrDefault(b => b.Contains(active));
         var acquisitions = errors.Count == 0 && match is StatementMatch.Exact or StatementMatch.Partial
             ? FindAcquisitions(visitor, start, locks) : [];
         return new(text, start, end, status, hits, match)
         {
-            Operation = operation?.Text.ToUpperInvariant(),
-            Acquisitions = acquisitions
+            Operation = active switch
+            {
+                UpdateStatement => "UPDATE", DeleteStatement => "DELETE", InsertStatement => "INSERT",
+                SelectStatement => "SELECT", MergeStatement => "MERGE", ExecuteStatement => "EXEC",
+                _ => operation?.Text.ToUpperInvariant()
+            },
+            CalledProcedure = (active as ExecuteStatement)?.ExecuteSpecification.ExecutableEntity is ExecutableProcedureReference call
+                ? call.ProcedureReference.ProcedureReference?.Name?.Identifiers.Select(id => id.Value).ToArray() : null,
+            CanTraceCaller = errors.Count == 0 && block != null && match is (StatementMatch.Exact or StatementMatch.Partial) &&
+                block.TakeWhile(s => s != active).All(IsStraightLine),
+            Scopes = errors.Count == 0 && match != StatementMatch.Unverified ? SqlScope.Find(visitor, start, text.Length) : [],
+
+            Candidates = acquisitions,
+            Acquisitions = acquisitions.Where(a => acquisitions.Count(b => b.Entry == a.Entry) == 1).ToArray()
         };
     }
+
+    internal IReadOnlyList<LockAcquisition> Candidates { get; init; } = [];
+    public IReadOnlyList<SqlScope> Scopes { get; init; } = [];
+    internal string[]? CalledProcedure { get; init; }
+    internal bool CanTraceCaller { get; init; }
+
+    private static bool IsStraightLine(TSqlStatement s) =>
+        s is UpdateStatement or InsertStatement or DeleteStatement or MergeStatement
+            or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement or PredicateSetStatement;
 
     public IReadOnlyList<LockAcquisition> Acquisitions { get; init; } = [];
 
@@ -137,11 +160,10 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     {
         var result = new List<LockAcquisition>();
         // Stay in the same execution block. Never infer execution across a branch or transaction boundary.
-        var block = visitor.Blocks.FirstOrDefault(b => b.Statements.Any(s => s.StartOffset == start));
+        var block = visitor.Blocks.FirstOrDefault(b => b.Any(s => s.StartOffset == start));
         if (block == null) return result;
-        var preceding = block.Statements.TakeWhile(s => s.StartOffset < start).Reverse()
-            .TakeWhile(s => s is UpdateStatement or InsertStatement or DeleteStatement or MergeStatement
-                or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement)
+        var preceding = block.TakeWhile(s => s.StartOffset < start).Reverse()
+            .TakeWhile(IsStraightLine)
             .ToArray();
         foreach (var entry in locks.Where(e => !e.Pending && !e.Exchange))
         {
@@ -168,8 +190,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
                     _ => false
                 };
                 if (!plausible) continue;
-                // Two writes to the same table may have affected different keys.
-                if (candidate != null) { candidate = null; break; }
+                if (candidate != null) result.Add(candidate);
                 candidate = new(entry, statement.StartOffset, end, statement.StartLine, operation);
             }
             if (candidate != null) result.Add(candidate);
@@ -186,7 +207,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         tokens.Where(t => t.TokenType is not (TSqlTokenType.WhiteSpace or TSqlTokenType.MultilineComment
             or TSqlTokenType.SingleLineComment or TSqlTokenType.EndOfFile)).ToArray();
 
-    private static bool Matches(IEnumerable<string> table, string resource)
+    internal static bool Matches(IEnumerable<string> table, string resource)
     {
         var names = resource.Split('.').Select(x => x.Trim('[',']','"')).Reverse().ToArray();
         return table.Reverse().Zip(names).All(pair => string.IsNullOrEmpty(pair.First)

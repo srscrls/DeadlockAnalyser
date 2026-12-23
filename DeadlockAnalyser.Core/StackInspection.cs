@@ -1,0 +1,86 @@
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
+namespace DeadlockAnalyser.Core;
+
+public sealed class StackInspection
+{
+    public SqlInspection[] Sources { get; }
+    public Dictionary<LockEntry, StatementLock> Matches { get; } = [];
+
+    public StackInspection(Frame[] frames, string?[] definitions, LockEntry[] locks, string? inputBuffer = null)
+    {
+        if (frames.Length != definitions.Length) throw new ArgumentException("Supply a definition slot for every frame.");
+        if (frames.Length == 0)
+        {
+            frames = [new Frame(null, null, "")];
+            definitions = [null];
+        }
+        bool inferred = false;
+        if (definitions[0] == null && (string.IsNullOrWhiteSpace(frames[0].Sql) ||
+            frames[0].Sql.Equals("unknown", StringComparison.OrdinalIgnoreCase)) &&
+            InferRead(inputBuffer, locks) is { } read)
+        {
+            frames = frames.ToArray();
+            definitions = definitions.ToArray();
+            frames[0] = read;
+            definitions[0] = inputBuffer;
+            inferred = true;
+        }
+        Sources = frames.Select((f,i) => SqlInspection.Create(f, definitions[i], locks)).ToArray();
+        if (inferred) Sources[0] = Sources[0] with
+        {
+            Status = "Inferred from the input buffer. The active frame has no SQL.",
+            Match = StatementMatch.Partial, CanTraceCaller = false
+        };
+        int depth = 1;
+        while (depth < frames.Length && Sources[depth-1].CanTraceCaller &&
+            Sources[depth].CalledProcedure is { } called &&
+            frames[depth-1].Procedure is { } callee && SqlInspection.Matches(called, callee))
+            depth++;
+
+        // Count all candidates before choosing one, including duplicate writes within a single frame.
+        var candidates = Sources.Take(depth).SelectMany((s,i) => s.Candidates.Select(a => (Index:i, Acquisition:a))).ToArray();
+        for (int i = 0; i < Sources.Length; i++)
+        {
+            var unique = candidates.Where(c => c.Index == i &&
+                candidates.Count(other => other.Acquisition.Entry == c.Acquisition.Entry) == 1)
+                .Select(c => c.Acquisition).ToArray();
+            var source = Sources[i] = Sources[i] with { Acquisitions = unique };
+            foreach (var a in unique)
+                Matches[a.Entry] = new(i, a.Operation, $"Likely acquisition on line {a.Line}", source.Text[a.Start..a.End].Trim(), true);
+        }
+
+        var current = Sources[0];
+        if (current.Match == StatementMatch.Unverified || current.Operation is not ("SELECT" or "UPDATE" or "DELETE" or "INSERT" or "MERGE")) return;
+        foreach (var hit in current.Hits.Where(h => h.Entry.Pending && !h.Entry.Exchange &&
+                     h.Offset >= current.Start && h.Offset < current.End))
+        {
+            var confidence = inferred ? "Inferred from input buffer" : hit.Tentative ? "Tentative" : current.Match switch
+            {
+                StatementMatch.Partial => "Partial match",
+                StatementMatch.Exact => "Exact match",
+                _ => "Captured SQL"
+            };
+            Matches[hit.Entry] = new(0, current.Operation, confidence, current.Text[current.Start..current.End].Trim(), hit.Tentative || current.Match == StatementMatch.Partial);
+        }
+    }
+
+    public string Explain(LockEntry entry)
+    {
+        if (!Matches.TryGetValue(entry, out var match)) return Sources[0].Explain(entry);
+        return match.Detail + Environment.NewLine + Sources[match.FrameIndex].Explain(entry);
+    }
+
+    // A batch is not an execution trace. Only suggest an active read if one SELECT names a waiting resource.
+    public static Frame? InferRead(string? batch, LockEntry[] locks)
+    {
+        if (string.IsNullOrWhiteSpace(batch) || !locks.Any(e => e.Pending && e.Mode == "S")) return null;
+        var tree = new TSql170Parser(true).Parse(new StringReader(batch), out var errors);
+        if (errors.Count != 0 || tree is not TSqlScript { Batches.Count: 1 } script) return null;
+        var selects = script.Batches[0].Statements.OfType<SelectStatement>().ToArray();
+        if (selects.Length != 1) return null;
+        var s = selects[0];
+        var frame = new Frame(null, s.StartLine.ToString(), batch.Substring(s.StartOffset, s.FragmentLength));
+        return SqlInspection.Create(frame, null, locks).Hits.Any(h => h.Entry.Pending && h.Entry.Mode == "S") ? frame : null;
+    }
+}

@@ -44,7 +44,8 @@ public partial class MainWindow : Window
     internal void InspectWorker(ProcessDetails worker, int? procedureFrame = null, string? server = null)
     {
         if (Summary.SelectedItem is not GraphRow source) return;
-        var row = LockRow.Build(new GraphDetails(source.Graph)).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
+        var keys = Overview.Cache.Keys(source.Graph, server ?? inspectionServer);
+        var row = LockRow.Build(new GraphDetails(source.Graph), keyValues: keys).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
         var inspector = new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this, Cache = Overview.Cache };
         if (procedureFrame.HasValue) inspector.ProcedureExplanation += Overview.RememberExplanation;
         inspector.ShowDialog();

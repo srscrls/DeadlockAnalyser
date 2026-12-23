@@ -17,7 +17,11 @@ Select a worker in Overview or Processes, then choose **Inspect SQL and locks**.
 
 Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
 
-Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the same procedure block with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
+The innermost frame opens first. Expand callers independently or use **Expand all** and **Collapse all**. Select a frame to target its definition controls. Lavender marks a transaction or trigger body surrounding the matched statement. The end marker describes the current source code. It cannot establish whether a later COMMIT or ROLLBACK ran.
+
+Operation badges show the SQL associated with each resource. Hover for the observed lock mode, typical modes and source statement. When the active SQL is unknown, a unique matching SELECT in the input buffer is labelled as an inference. A missing badge means the available evidence was insufficient.
+
+Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the current block or a directly linked EXEC caller with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
 
 ## Resolve lock resources
 
@@ -45,4 +49,4 @@ Click an underlined key on a held or requested Overview card to open the current
 
 Hover over a held resource to see the likely acquisition line and up to 360 characters of its SQL. Unavailable or unmatched definitions leave captured SQL in use.
 
-Click an underlined procedure in **Overview** to open its first named execution frame and use the cached definition when available. **Load definition** reads a fresh copy from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.
+Click an underlined procedure in **Overview** to open the stack with the innermost frame expanded and use the cached definition when available. **Load definition** reads a fresh copy from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.

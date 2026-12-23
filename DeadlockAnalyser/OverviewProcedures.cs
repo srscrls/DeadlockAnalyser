@@ -15,6 +15,8 @@ public partial class LockOverview
         procedureLookup = null;
         pendingProcedures.Clear();
         explanations.Clear();
+        operations.Clear();
+        UpdateBadges();
         ProcedureStatus.Text = "";
         LoadProcedures.IsEnabled = true;
     }
@@ -26,13 +28,8 @@ public partial class LockOverview
         StopProcedures();
         if (graph == null) return;
         var server = KeyServer.Text.Trim();
-        var rows = LockRow.Build(graph).Where(r => r.Worker.HasProcedure).ToArray();
+        var rows = LockRow.Build(graph).Where(r => r.Worker.Process.Frames.Length > 0).ToArray();
         if (rows.Length == 0) return;
-        if (cachedOnly && !rows.Any(r =>
-        {
-            var (db, schema, name) = ProcedureReader.Address(r.Worker);
-            return Cache.Definition(server, db, schema, name) != null;
-        })) return;
         using var operation = new CancellationTokenSource();
         procedureLookup = operation;
         UpdateRefreshButton();
@@ -54,31 +51,40 @@ public partial class LockOverview
         async Task<bool> Inspect(LockRow row)
         {
             var worker = row.Worker;
-            var frame = worker.Process.Frames[worker.ProcedureFrameIndex];
-            var (db, schema, name) = ProcedureReader.Address(worker);
-            try
+            var frames = worker.Process.Frames;
+            var definitions = new string?[frames.Length];
+            bool complete = true;
+            for (int i = 0; i < frames.Length; i++)
             {
-                var text = retry ? null : Cache.Definition(server, db, schema, name);
-                if (text == null)
+                if (!ProcedureReader.Named(frames[i])) continue;
+                var (db, schema, name) = ProcedureReader.Address(worker, frames[i]);
+                try
                 {
-                    if (cachedOnly) return false;
-                    if (!reads.TryGetValue((db, schema, name), out var read))
-                        reads[(db, schema, name)] = read = Read(db, schema, name);
-                    text = await read;
-                    token.ThrowIfCancellationRequested();
-                    Cache.Remember(server, db, schema, name, text);
+                    var text = retry ? null : Cache.Definition(server, db, schema, name);
+                    if (text == null)
+                    {
+                        if (cachedOnly) { complete = false; continue; }
+                        if (!reads.TryGetValue((db, schema, name), out var read))
+                            reads[(db, schema, name)] = read = Read(db, schema, name);
+                        text = await read;
+                        if (token.IsCancellationRequested) return false;
+                        Cache.Remember(server, db, schema, name, text);
+                    }
+                    definitions[i] = text;
                 }
-                var locks = row.Held.Concat(row.Requested).ToArray();
-                var result = await Task.Run(() => SqlInspection.Create(frame, text, locks), token);
-                if (token.IsCancellationRequested || result.Match == StatementMatch.Unverified) return false;
-                foreach (var entry in locks) RememberExplanation(entry, result.TooltipExplanation(entry));
-                return true;
+                catch (Exception ex) when (ex is SqlException or InvalidOperationException or ArgumentException
+                    or TimeoutException or OperationCanceledException)
+                {
+                    if (token.IsCancellationRequested) return false;
+                    complete = false;
+                }
             }
-            catch (Exception ex) when (ex is SqlException or InvalidOperationException or ArgumentException
-                or TimeoutException or OperationCanceledException)
-            {
-                return false;
-            }
+            var locks = row.Held.Concat(row.Requested).ToArray();
+            var stack = await Task.Run(() => new StackInspection(frames, definitions, locks, worker.Process.InputBuffer));
+            if (token.IsCancellationRequested) return false;
+            foreach (var entry in locks)
+                RememberExplanation(entry, stack.Explain(entry), stack.Matches.GetValueOrDefault(entry));
+            return complete && stack.Sources.All(s => s.Match != StatementMatch.Unverified);
         }
 
         bool complete = false;
@@ -87,10 +93,11 @@ public partial class LockOverview
             foreach (var row in rows) pendingProcedures[row.Worker.Process.Id] = Inspect(row);
             var results = await Task.WhenAll(pendingProcedures.Values);
             if (token.IsCancellationRequested) return;
-            int matched = results.Count(ok => ok);
-            complete = matched == rows.Length;
-            ProcedureStatus.Text = $"Procedure matches · {matched}/{rows.Length} workers" +
-                (matched < rows.Length ? " · Using captured SQL for the rest" : "");
+            int named = rows.Count(r => r.Worker.HasProcedure);
+            int matched = rows.Where((r,i) => r.Worker.HasProcedure && results[i]).Count();
+            complete = matched == named;
+            ProcedureStatus.Text = named == 0 || cachedOnly && !complete ? "" :
+                $"Procedure matches · {matched}/{named} workers" + (complete ? "" : " · Some frames unavailable");
         }
         finally
         {

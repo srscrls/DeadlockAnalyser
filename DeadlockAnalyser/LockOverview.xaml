@@ -36,6 +36,9 @@
                         <TextBlock Text="{Binding Reference}" HorizontalAlignment="Center" Margin="0,3,0,0" FontSize="12"/>
                     </StackPanel>
                     <StackPanel>
+                        <TextBlock Loaded="BadgeLoaded" Unloaded="BadgeUnloaded" DataContextChanged="BadgeChanged"
+                                   FontWeight="Bold" FontSize="12" Padding="4,1" Background="#AAFFFFFF"
+                                   HorizontalAlignment="Left" Margin="0,0,0,3"/>
                         <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"/>
                         <Button Click="OpenRecord" ToolTip="View the current record in SQL Server" Cursor="Hand"
