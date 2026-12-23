@@ -63,6 +63,7 @@ public class StackInspectionTests
         var sql = SqlInspection.Create(new("dbo.P", "4", Read), text, [Held, Wait]);
         var scope = sql.Scopes.Single();
         Assert.That(scope.Label, Does.Contain(label));
+        Assert.That(scope.HasEnd, Is.EqualTo(ending.Length > 0));
         Assert.That(text[scope.Start..scope.End], Does.Contain(Write).And.Contain(Read));
     }
 

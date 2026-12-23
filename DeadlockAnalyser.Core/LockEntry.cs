@@ -12,6 +12,9 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
         Item.ObjectName ?? Item.Id ?? Item.Type;
     public string DisplayName => LockRow.ShortName(Name);
     internal IReadOnlySet<RequestDetails>? Active { get; init; }
+    public bool HasPage => Item.Type is "pagelock" or "ridlock" &&
+        int.TryParse(Item.Attributes.GetValueOrDefault("fileid"), out int file) && file > 0 &&
+        int.TryParse(Item.Attributes.GetValueOrDefault("pageid"), out int page) && page > 0;
     public string Location
     {
         get
@@ -19,7 +22,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
             if (Exchange) return $"{Item.WaitType} · {Link.Activity}";
             string kind = Item.Type switch
             {
-                "pagelock" => $"Page {Item.Attributes.GetValueOrDefault("fileid", "?")}:{Item.Attributes.GetValueOrDefault("pageid", "?")}",
+                "pagelock" or "ridlock" when HasPage => $"Page {Item.Attributes.GetValueOrDefault("fileid", "?")}:{Item.Attributes.GetValueOrDefault("pageid", "?")}",
                 "keylock" => "Key",
                 "objectlock" => "Object",
                 _ => Item.Type

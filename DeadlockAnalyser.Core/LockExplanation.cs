@@ -34,15 +34,19 @@ public static class LockExplanation
     private static string Identity(RequestDetails peer) =>
         peer.Participant == null ? peer.Request.ProcessId : LockRow.Identity(peer.Participant);
 
+    public static string Blocking(LockEntry entry) =>
+        string.Join(Environment.NewLine, Peers(entry).DistinctBy(p => p.Request.ProcessId).Select(peer =>
+            entry.Pending
+                ? $"Blocked by {Identity(peer)}. Its {peer.Request.Mode} lock conflicts with this {entry.Mode} request."
+                : $"Blocks {Identity(peer)} from obtaining {peer.Request.Mode} on this resource."));
+
     public static string Evidence(LockEntry entry)
     {
         if (entry.Exchange) return entry.Location;
         var lines = new List<string> { entry.Location };
         if (!string.IsNullOrWhiteSpace(entry.KeyValue)) lines.Add($"Current key lookup · {entry.KeyValue}");
-        foreach (var peer in Peers(entry).DistinctBy(p => p.Request.ProcessId))
-            lines.Add(entry.Pending
-                ? $"Blocked by {Identity(peer)}. Its {peer.Request.Mode} lock conflicts with this {entry.Mode} request."
-                : $"Blocks {Identity(peer)} from obtaining {peer.Request.Mode} on this resource.");
+        var blocking = Blocking(entry);
+        if (blocking.Length > 0) lines.Add(blocking);
         if (!entry.Pending && entry.Mode == "X" &&
             int.TryParse(entry.Link.Participant?.Process.Attributes.GetValueOrDefault("trancount"), out int count) && count > 0)
             lines.Add($"Transaction open at capture (count {count}). An X lock can protect uncommitted changes until commit or rollback.");

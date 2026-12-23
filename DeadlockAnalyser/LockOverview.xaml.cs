@@ -15,19 +15,18 @@ public partial class LockOverview : UserControl
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
     }
 
+    private void OpenPage(object sender, RoutedEventArgs e)
+    {
+        if (capture == null || sender is not Button { DataContext: LockEntry { HasPage: true } entry }) return;
+        var target = ResourceLocator.From(capture, entry.Resource.Resource);
+        new PageWindow(KeyServer.Text.Trim(), target) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     private void OpenRecord(object sender, RoutedEventArgs e)
     {
         if (capture == null || sender is not Button { DataContext: LockEntry entry } ||
             entry.KeyValue == null || entry.KeyValue != keyValues.GetValueOrDefault(entry.Number)) return;
         new RecordWindow(KeyServer.Text.Trim(), capture, entry) { Owner = Window.GetWindow(this) }.ShowDialog();
-    }
-
-    private void InspectResource(object sender, RoutedEventArgs e)
-    {
-        if (OverviewGrid.SelectedItem is not LockRow row || Window.GetWindow(this) is not MainWindow main) return;
-        var entries = row.Requested.Concat(row.Held);
-        var entry = entries.FirstOrDefault(e => e.IsCurrent) ?? entries.FirstOrDefault(e => !e.Exchange);
-        main.ShowMetadata(entry?.Resource.Resource);
     }
 
     private void OpenProcedure(object sender, RoutedEventArgs e)
@@ -37,37 +36,33 @@ public partial class LockOverview : UserControl
             main.InspectWorker(row.Worker, row.Worker.ProcedureFrameIndex, KeyServer.Text.Trim());
     }
 
-    private void InspectSql(object sender, RoutedEventArgs e)
-    {
-        if (OverviewGrid.SelectedItem is LockRow row && Window.GetWindow(this) is MainWindow main)
-            main.InspectWorker(row.Worker);
-    }
-
     private readonly Dictionary<(string Process, int Resource, string Role, string Mode), string> explanations = [];
 
     private static (string, int, string, string) CardKey(LockEntry entry) =>
         (entry.Link.Request.ProcessId, entry.Number, entry.Link.Role, entry.Mode);
 
-    private readonly Dictionary<(string, int, string, string), string> operations = [];
-    private readonly HashSet<TextBlock> badges = [];
+    private sealed record StatementBadge(string Label, string Preview, string Sql);
+
+    private readonly Dictionary<(string, int, string, string), StatementBadge> operations = [];
+    private readonly HashSet<ContentControl> badges = [];
 
     private void BadgeLoaded(object sender, RoutedEventArgs e)
     {
-        badges.Add((TextBlock)sender);
-        UpdateBadge((TextBlock)sender);
+        badges.Add((ContentControl)sender);
+        UpdateBadge((ContentControl)sender);
     }
 
-    private void BadgeUnloaded(object sender, RoutedEventArgs e) => badges.Remove((TextBlock)sender);
-    private void BadgeChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateBadge((TextBlock)sender);
+    private void BadgeUnloaded(object sender, RoutedEventArgs e) => badges.Remove((ContentControl)sender);
+    private void BadgeChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateBadge((ContentControl)sender);
     private void UpdateBadges()
     {
         foreach (var badge in badges) UpdateBadge(badge);
     }
 
-    private void UpdateBadge(TextBlock badge)
+    private void UpdateBadge(ContentControl badge)
     {
-        badge.Text = badge.DataContext is LockEntry e ? operations.GetValueOrDefault(CardKey(e), "") : "";
-        badge.Visibility = badge.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        badge.Content = badge.DataContext is LockEntry e ? operations.GetValueOrDefault(CardKey(e)) : null;
+        badge.Visibility = badge.Content == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal void RememberExplanation(LockEntry entry, string explanation, StatementLock? match)
@@ -75,7 +70,8 @@ public partial class LockOverview : UserControl
         var key = CardKey(entry);
         explanations[key] = explanation;
         if (match == null) operations.Remove(key);
-        else operations[key] = match.Operation + (match.Inferred ? " · likely" : "");
+        else operations[key] = new StatementBadge(match.Operation + (match.Inferred ? " · likely" : ""),
+            System.Text.RegularExpressions.Regex.Replace(match.Sql.Trim(), @"\s+", " "), match.Sql);
         UpdateBadges();
     }
 
@@ -302,7 +298,7 @@ public partial class LockOverview : UserControl
         foreach (var path in paths.Paths)
             PathPicker.Items.Add($"Cycle {++i} · {path.Length} workers");
         PathPicker.IsEnabled = i > 0;
-        PathPicker.SelectedIndex = 0;
+        PathPicker.SelectedIndex = paths.Paths.Count == 1 && !paths.Truncated ? 1 : 0;
         UpdateRefreshButton();
         if (details != null) StartProcedures(cachedOnly: !autoLoad);
         if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
@@ -358,6 +354,9 @@ public partial class LockOverview : UserControl
 
     private void DisplayRows(LockRow[] rows, int selected)
     {
+        var victims = rows.Where(r => r.ShowVictim).Select(r => r.Session).ToArray();
+        VictimBanner.Visibility = victims.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        VictimText.Text = (victims.Length == 1 ? "Victim · " : "Victims · ") + string.Join(", ", victims);
         OverviewGrid.ItemsSource = rows;
         if (rows.Length == 0) return;
         OverviewGrid.SelectedIndex = selected;
@@ -375,11 +374,10 @@ public partial class LockOverview : UserControl
         cycleRows = rows;
         steps = path == null ? [] : WalkthroughStep.Build(rows);
         if (path != null) CycleSelected?.Invoke(PathPicker.SelectedIndex - 1);
-        var victims = rows.Where(r => r.Worker.IsVictim).Select(r => r.Session).ToArray();
-        string victim = victims.Length == 0 ? "No victim shown" : "Victim · " + string.Join(", ", victims);
+        string prefix = rows.Any(r => r.Worker.IsVictim) ? "" : "No victim shown · ";
         Headline.Text = graph == null ? "Open a deadlock to see who is waiting for whom." :
-            path == null ? $"{victim}     |     {rows.Length} workers     |     {paths.Paths.Count}{(paths.Truncated ? "+" : "")} {(paths.Paths.Count == 1 ? "cycle" : "cycles")}"
-            : $"{victim}     |     Follow the rows down and back to the first worker";
+            path == null ? $"{prefix}{rows.Length} workers     |     {paths.Paths.Count}{(paths.Truncated ? "+" : "")} {(paths.Paths.Count == 1 ? "cycle" : "cycles")}"
+            : $"{prefix}Follow the rows down and back to the first worker";
         EndWalk();
     }
 }

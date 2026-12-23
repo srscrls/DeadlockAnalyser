@@ -2,7 +2,7 @@ using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace DeadlockAnalyser.Core;
 
-public sealed record SqlScope(int Start, int End, string Label)
+public sealed record SqlScope(int Start, int End, string Label, bool HasEnd = true)
 {
     internal static List<SqlScope> Find(TableReferences visitor, int start, int length)
     {
@@ -38,7 +38,7 @@ public sealed record SqlScope(int Start, int End, string Label)
             foreach (var opening in begins)
                 if (opening.StartOffset <= start && start < blockEnd)
                     scopes.Add(new(opening.StartOffset, Math.Min(length, blockEnd),
-                        $"BEGIN TRANSACTION line {opening.StartLine} · end unknown in this block"));
+                        $"BEGIN TRANSACTION line {opening.StartLine} · end unknown in this block", HasEnd: false));
         }
         return scopes;
     }

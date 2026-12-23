@@ -146,9 +146,24 @@ public partial class SqlInspector : Window
         if (current != revision) return;
         Notice.Text = "Frame 1 is innermost. Select a frame to change the definition lookup above.";
         Advice.Text = LockExplanation.Advice(row);
+        string Summary(LockEntry entry)
+        {
+            var location = entry.KeyValue ?? entry.Location;
+            if (!stack.Matches.TryGetValue(entry, out var match)) return location;
+            var frame = stack.Sources[match.FrameIndex];
+            int line = frame.Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
+                (frame.Match == StatementMatch.Captured && int.TryParse(frames[match.FrameIndex].Line, out int reported)
+                    ? reported : 1 + frame.Text.AsSpan(0, frame.Start).Count('\n'));
+            return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line} · {location}";
+        }
+
         Reasons.ItemsSource = locks.Select(e => new
         {
             Title = $"{e.Reference} · {(e.Pending ? "Requested" : "Held")} · {e.Mode} · {e.Name}",
+            Ink = e.Exchange ? Brushes.Indigo : e.Pending ? LockColors.RequestedText : LockColors.HeldText,
+            Fill = e.Exchange ? Brushes.Lavender : e.Pending ? LockColors.Requested : LockColors.Held,
+            Summary = Summary(e),
+            Blocking = LockExplanation.Blocking(e),
             Detail = LockExplanation.Evidence(e),
             Explanation = stack.Explain(e)
         }).ToArray();
@@ -161,92 +176,118 @@ public partial class SqlInspector : Window
             var sql = stack.Sources[i];
             if (input && i > 0) sql = sql with { Start = -1, End = -1 };
             string title = input ? "Input buffer" : $"{frame.Procedure ?? "Ad hoc"} · line {frame.Line ?? "?"}";
-            var mapped = stack.Matches.Where(m => m.Value.FrameIndex == i)
-                .Select(m => $"{m.Value.Operation} · {m.Key.Reference} {(m.Key.Pending ? "requested" : "held")} {m.Key.Mode}");
+            var mapped = stack.Matches.Where(m => m.Value.FrameIndex == i).ToArray();
             var body = new StackPanel();
             void Note(string text, Brush color) => body.Children.Add(new TextBlock
             {
                 Text = text, TextWrapping = TextWrapping.Wrap, Foreground = color, Margin = new Thickness(4)
             });
             var header = $"Frame {i+1} · {title}" + (i == 0 && !input ? " · Executing" : "");
-            if (sql.Scopes.Count > 0) header += " · Transaction scope";
+            var flags = new List<string>();
+            if (sql.Scopes.Count > 0) flags.Add("Transaction scope");
             if (!input && i > 0 && sql.Operation == "EXEC") header += $" · Calls frame {i}";
-            if (sql.Acquisitions.Count > 0) header += " · Likely acquisition";
+            if (sql.Acquisitions.Count > 0) flags.Add("Likely acquisition");
+            if (flags.Count > 0) header += "\n" + string.Join(" · ", flags);
             panels[i].Header = new TextBlock { Text = header, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             panels[i].BorderThickness = new Thickness(1);
-            Note($"{labels[i]} {sql.Status}".Trim(), Brushes.SaddleBrown);
-            foreach (var scope in sql.Scopes)
-            {
-                Note(scope.Label, Brushes.DarkSlateBlue);
-                var label = (TextBlock)body.Children[body.Children.Count - 1];
-                label.Background = Brushes.Lavender;
-                label.Padding = new Thickness(6, 4, 6, 4);
-            }
-            foreach (var summary in mapped) Note(summary, Brushes.Teal);
+            Note(string.IsNullOrEmpty(labels[i]) ? sql.Status : $"{labels[i]} · {sql.Status}", Brushes.SaddleBrown);
+            foreach (var scope in sql.Scopes) Note(scope.Label, Brushes.DarkSlateBlue);
+            var summaries = new WrapPanel();
+            foreach (var (entry, match) in mapped)
+                summaries.Children.Add(new TextBlock
+                {
+                    Text = $"{match.Operation} · {entry.Reference} {(entry.Pending ? "requested" : "held")} {entry.Mode}",
+                    Foreground = entry.Pending ? LockColors.RequestedText : LockColors.HeldText,
+                    FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 4, 18, 6)
+                });
+            body.Children.Add(summaries);
             var editor = new RichTextBox
             {
                 IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 FontFamily = new FontFamily("Consolas"), FontSize = 14, MaxHeight = 320,
-                MinHeight = 64, Padding = new Thickness(6), BorderBrush = Brushes.MediumPurple,
-                BorderThickness = new Thickness(sql.Scopes.Count > 0 ? 3 : 0, 0, 0, 0)
+                MinHeight = 64, Padding = new Thickness(6), BorderThickness = new Thickness(0)
             };
-            body.Children.Add(editor);
+            var starts = RenderSource(sql, editor, mapped.Any(m => m.Key.Pending));
+            if (texts[i] != null || sql.Acquisitions.Count > 0 || sql.Scopes.Count > 0)
+            {
+                var source = new DockPanel();
+                source.Children.Add(new SqlLineNumbers(editor, starts, sql));
+                source.Children.Add(editor);
+                body.Children.Add(source);
+            }
+            else body.Children.Add(editor);
             panels[i].Content = body;
-            RenderSource(sql, editor);
         }
     }
 
-    private void RenderSource(SqlInspection sql, RichTextBox SourceText)
+    private static List<TextPointer> RenderSource(SqlInspection sql, RichTextBox SourceText, bool requestedStatement)
     {
-        var paragraph = new Paragraph();
+        SourceText.Document.Blocks.Clear();
+        var paragraph = new Paragraph { Margin = new Thickness(0) };
+        SourceText.Document.Blocks.Add(paragraph);
+        var starts = new List<TextPointer> { paragraph.ContentStart.GetPositionAtOffset(0, LogicalDirection.Backward)! };
         var cuts = sql.Hits.SelectMany(h => new[] { h.Offset, h.Offset + h.Length })
             .Concat(sql.Acquisitions.SelectMany(x => new[] { x.Start, x.End }))
-            .Concat(sql.Scopes.SelectMany(x => new[] { x.Start, x.End }))
-            .Concat([0, sql.Start, sql.End, sql.Text.Length]).Where(x => x >= 0).Distinct().Order().ToArray();
+            .Concat([0, sql.Start, sql.End, sql.Text.Length])
+            .Where(x => x >= 0)
+            // A highlight ending between CR and LF must not produce two line breaks.
+            .Where(x => x == 0 || x == sql.Text.Length || sql.Text[x-1] != '\r' || sql.Text[x] != '\n')
+            .Distinct().Order().ToArray();
         Run? first = null;
         for (int i = 1; i < cuts.Length; i++)
         {
             int a = cuts[i-1], b = cuts[i];
+            foreach (var line in sql.Text.AsSpan(a, b - a).EnumerateLines())
+            {
+                int length = line.Length;
+                if (length > 0) AddRun(a, a + length);
+                a += length;
+                if (a >= b) break;
+                var newline = new LineBreak();
+                paragraph.Inlines.Add(newline);
+                starts.Add(newline.ElementEnd.GetPositionAtOffset(0, LogicalDirection.Backward)!);
+                a += sql.Text[a] == '\r' && a + 1 < b && sql.Text[a + 1] == '\n' ? 2 : 1;
+            }
+        }
+
+        void AddRun(int a, int b)
+        {
             var run = new Run(sql.Text[a..b]);
             bool statement = a >= sql.Start && a < sql.End;
             if (statement) first ??= run;
             var hits = sql.Hits.Where(h => h.Offset <= a && a < h.Offset + h.Length).Select(h => h.Entry).ToArray();
             var acquisitions = sql.Acquisitions.Where(x => a >= x.Start && a < x.End).ToArray();
+            var requested = statement && requestedStatement;
             if (acquisitions.Length > 0)
             {
-                run.Background = Brushes.PaleGreen;
+                run.Background = LockColors.Held;
+                run.Foreground = LockColors.HeldText;
                 run.ToolTip = string.Join("\n", acquisitions.Select(x => x.Summary));
-                if (hits.Any(h => acquisitions.Any(x => x.Entry == h)))
-                {
-                    run.FontWeight = FontWeights.Bold;
-                    run.TextDecorations = TextDecorations.Underline;
-                }
             }
-            else if (hits.Length > 0)
+            else if (requested)
             {
-                run.Background = hits.All(e => e.Pending) ? Brushes.PeachPuff :
-                    hits.All(e => !e.Pending) ? Brushes.PaleTurquoise : Brushes.Thistle;
+                run.Background = LockColors.Requested;
+                run.Foreground = LockColors.RequestedText;
+            }
+            else if (statement && sql.Confirmed)
+                run.Background = LockColors.Frame;
+
+            if (hits.Length > 0)
+            {
                 run.FontWeight = FontWeights.Bold;
-                run.ToolTip = string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
-                if (statement) run.TextDecorations = TextDecorations.Underline;
+                run.ToolTip ??= string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
+                if (statement || hits.Any(h => acquisitions.Any(x => x.Entry == h)))
+                    run.TextDecorations = TextDecorations.Underline;
             }
-            else if (statement) run.Background = sql.Match switch
-            {
-                StatementMatch.Partial => Brushes.LightSkyBlue,
-                StatementMatch.Unverified => Brushes.Gainsboro,
-                _ => Brushes.PaleGoldenrod
-            };
-            else if (sql.Scopes.Any(scope => a >= scope.Start && a < scope.End))
-                run.Background = Brushes.Lavender;
             paragraph.Inlines.Add(run);
         }
         if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
-        SourceText.Document.Blocks.Add(paragraph);
         SourceText.ScrollToHome();
         if (first != null) SourceText.Loaded += (_, _) =>
         {
             if (first.Parent == paragraph && paragraph.Parent == SourceText.Document)
                 first.BringIntoView();
         };
+        return starts;
     }
 }

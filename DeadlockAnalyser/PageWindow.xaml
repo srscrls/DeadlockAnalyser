@@ -1,0 +1,48 @@
+<Window x:Class="DeadlockAnalyser.PageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="960" Height="620" MinWidth="600" MinHeight="380" WindowStartupLocation="CenterOwner"
+        Background="#F2F6F9" Foreground="#183249" FontSize="14">
+    <Window.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="HeadersVisibility" Value="All"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#DBE7EF"/>
+            <Setter Property="RowHeight" Value="30"/>
+            <Setter Property="MinColumnWidth" Value="85"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="#F4F8FB"/>
+            <Setter Property="SelectionUnit" Value="CellOrRowHeader"/>
+            <Setter Property="ClipboardCopyMode" Value="IncludeHeader"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="18">
+        <Button DockPanel.Dock="Bottom" Content="Close" Padding="18,6" HorizontalAlignment="Right"
+                Margin="0,10,0,0" IsCancel="True"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Details" Margin="0,8" TextWrapping="Wrap" Foreground="#135C5C"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Status" Margin="0,0,0,12" Foreground="#874510" TextWrapping="Wrap"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="CountLabel" Text="Records" FontWeight="SemiBold"
+                   FontSize="16" Margin="0,0,0,8"/>
+        <DataGrid x:Name="Records" RowHeaderWidth="92" AutoGeneratingColumn="GenerateColumn"
+                  CanUserAddRows="False" CanUserResizeRows="False">
+            <DataGrid.RowHeaderStyle>
+                <Style TargetType="DataGridRowHeader">
+                    <Setter Property="Background" Value="#DCECF3"/>
+                    <Setter Property="Foreground" Value="#214D64"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                    <Setter Property="BorderBrush" Value="#B7D1DF"/>
+                    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                    <Setter Property="ToolTip" Value="Physical slot on this page, separate from the table columns."/>
+                </Style>
+            </DataGrid.RowHeaderStyle>
+            <DataGrid.RowHeaderTemplate>
+                <DataTemplate>
+                    <TextBlock Margin="9,0" Text="{Binding DataContext[Slot], RelativeSource={RelativeSource AncestorType=DataGridRow}, StringFormat='Slot {0}'}"/>
+                </DataTemplate>
+            </DataGrid.RowHeaderTemplate>
+        </DataGrid>
+    </DockPanel>
+</Window>

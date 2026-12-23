@@ -1,4 +1,4 @@
-﻿using DeadlockAnalyser.Core;
+using DeadlockAnalyser.Core;
 using NUnit.Framework;
 
 namespace DeadlockAnalyser.Tests;
@@ -51,8 +51,10 @@ public class LockRowTests
         Assert.That(steps.Select(s => s.Entry.Link.Role), Is.EqualTo(new[] { "Owner", "Owner", "Waiter", "Waiter" }));
         foreach (var i in new[] { 0, 1, 2, 3, 2, 0 })
         {
-            var visible = WalkthroughStep.Reveal(rows, steps, i)
-                .SelectMany(r => r.Held.Concat(r.Requested)).ToArray();
+            var revealed = WalkthroughStep.Reveal(rows, steps, i);
+            Assert.That(revealed.Count(r => r.ShowVictim), Is.EqualTo(i == steps.Length - 1 ? 1 : 0));
+            Assert.That(revealed.Single(r => r.Worker.IsVictim).ShowVictim, Is.EqualTo(i == steps.Length - 1));
+            var visible = revealed.SelectMany(r => r.Held.Concat(r.Requested)).ToArray();
             Assert.That(visible, Has.Length.EqualTo(i + 1));
             Assert.That(visible.Single(e => e.IsCurrent).Link, Is.SameAs(steps[i].Entry.Link));
         }

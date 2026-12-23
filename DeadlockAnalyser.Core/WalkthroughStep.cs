@@ -1,4 +1,4 @@
-﻿namespace DeadlockAnalyser.Core;
+namespace DeadlockAnalyser.Core;
 
 public sealed record WalkthroughStep(int WorkerIndex, LockEntry Entry, string Description)
 {
@@ -34,6 +34,11 @@ public sealed record WalkthroughStep(int WorkerIndex, LockEntry Entry, string De
         var shown = steps.Take(index + 1).Select(s => s.Entry).ToHashSet<LockEntry>(ReferenceEqualityComparer.Instance);
         LockEntry[] RevealEntries(LockEntry[] entries) => entries.Where(shown.Contains)
             .Select(e => e with { IsCurrent = ReferenceEquals(e, steps[index].Entry) }).ToArray();
-        return rows.Select(r => r with { Held = RevealEntries(r.Held), Requested = RevealEntries(r.Requested) }).ToArray();
+        return rows.Select(r => r with
+        {
+            Held = RevealEntries(r.Held),
+            Requested = RevealEntries(r.Requested),
+            ShowVictim = index == steps.Length - 1 && r.Worker.IsVictim
+        }).ToArray();
     }
 }

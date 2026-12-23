@@ -10,16 +10,16 @@
                 </Border.ToolTip>
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="Background" Value="#E3F4EF"/>
-                        <Setter Property="TextElement.Foreground" Value="#11574B"/>
+                        <Setter Property="Background" Value="{x:Static local:LockColors.Held}"/>
+                        <Setter Property="TextElement.Foreground" Value="{x:Static local:LockColors.HeldText}"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                 <Setter Property="BorderThickness" Value="2"/>
                                 <Setter Property="BorderBrush" Value="#1563AA"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Pending}" Value="True">
-                                <Setter Property="Background" Value="#FFF0DE"/>
-                                <Setter Property="TextElement.Foreground" Value="#884407"/>
+                                <Setter Property="Background" Value="{x:Static local:LockColors.Requested}"/>
+                                <Setter Property="TextElement.Foreground" Value="{x:Static local:LockColors.RequestedText}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Exchange}" Value="True">
                                 <Setter Property="Background" Value="#F0EAFE"/>
@@ -36,11 +36,65 @@
                         <TextBlock Text="{Binding Reference}" HorizontalAlignment="Center" Margin="0,3,0,0" FontSize="12"/>
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Loaded="BadgeLoaded" Unloaded="BadgeUnloaded" DataContextChanged="BadgeChanged"
-                                   FontWeight="Bold" FontSize="12" Padding="4,1" Background="#AAFFFFFF"
-                                   HorizontalAlignment="Left" Margin="0,0,0,3"/>
+                        <ContentControl Loaded="BadgeLoaded" Unloaded="BadgeUnloaded" DataContextChanged="BadgeChanged"
+                                        HorizontalContentAlignment="Stretch" Focusable="False" Margin="0,0,0,3">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="2" Padding="4,1"
+                                            ToolTipService.ShowDuration="60000">
+                                        <Border.ToolTip>
+                                            <ToolTip MaxWidth="720" Background="White" Padding="10">
+                                                <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                                                    <TextBlock Text="{Binding Sql}" FontFamily="Consolas" FontSize="13"
+                                                               TextWrapping="Wrap" Foreground="#183249"/>
+                                                </ScrollViewer>
+                                            </ToolTip>
+                                        </Border.ToolTip>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Label}" FontWeight="Bold" FontSize="12"/>
+                                            <TextBlock Text="{Binding Preview}" FontFamily="Consolas" FontSize="13"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"/>
+                        <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasPage}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button Click="OpenPage" Cursor="Hand" HorizontalAlignment="Left"
+                                ToolTip="Inspect current page records and header with DBCC PAGE"
+                                AutomationProperties.Name="{Binding Location}">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Foreground" Value="#074B88"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasPage}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Foreground" Value="#002D55"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <TextBlock Text="{Binding Location}" TextWrapping="Wrap" FontSize="13"
+                                               TextDecorations="Underline" FontWeight="SemiBold"/>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                         <Button Click="OpenRecord" ToolTip="View the current record in SQL Server" Cursor="Hand"
                                 AutomationProperties.Name="{Binding KeyValue, TargetNullValue=''}" HorizontalContentAlignment="Left">
                             <Button.Style>
@@ -84,15 +138,17 @@
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="3*" MinHeight="105"/>
-            <RowDefinition Height="8"/>
-            <RowDefinition Height="*" MinHeight="68"/>
+            <RowDefinition Height="*" MinHeight="105"/>
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,9">
             <WrapPanel Margin="0,0,0,6">
-                <ComboBox x:Name="PathPicker" Width="232" Padding="6,4" Margin="0,0,14,0" SelectionChanged="SelectPath"/>
+                <ComboBox x:Name="PathPicker" Width="232" Padding="6,4" Margin="0,0,14,0" SelectionChanged="SelectPath" ToolTip="All workers shows every reported lock. A cycle shows only its dependencies in wait order."/>
                 <Button x:Name="StartButton" IsEnabled="False" Content="Step through" Click="StartWalk"
                         Background="#12655E" Foreground="White" Padding="12,5" Margin="0,0,12,0"/>
+                <Border x:Name="VictimBanner" Background="#FBE4E9" CornerRadius="5" Visibility="Collapsed"
+                        VerticalAlignment="Center" Margin="0,0,14,0" Padding="12,5">
+                    <TextBlock x:Name="VictimText" Foreground="#AE203D" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </Border>
                 <TextBlock VerticalAlignment="Center" x:Name="Headline" Text="Open a deadlock to see who is waiting for whom." FontSize="16" FontWeight="SemiBold"/>
             </WrapPanel>
             <WrapPanel x:Name="KeyTools" Visibility="Collapsed" Margin="0,0,0,5">
@@ -140,11 +196,30 @@
                 <DataGridTemplateColumn Header="Worker" Width="144" SortMemberPath="Worker.Process.Spid">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="7,10" ToolTip="{Binding Worker.Process.Id}">
-                                <TextBlock Text="{Binding Session}" FontWeight="Bold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Duration}" FontSize="13" Margin="0,4"/>
-                                <TextBlock Text="{Binding Worker.Role}" FontWeight="Bold" Foreground="#B12C3D"/>
-                            </StackPanel>
+                            <Border x:Name="WorkerCell" Padding="10,10" ToolTip="{Binding Worker.Process.Id}">
+                                <StackPanel>
+                                    <Border x:Name="VictimBadge" Visibility="Collapsed" Background="#AE203D"
+                                            CornerRadius="5" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,5">
+                                        <TextBlock Text="⚠  VICTIM" Foreground="White" FontWeight="Bold" FontSize="13"/>
+                                    </Border>
+                                    <TextBlock x:Name="SessionName" Text="{Binding Session}" FontSize="17"
+                                               FontWeight="Bold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="Rollback" Visibility="Collapsed" Text="Rolled back"
+                                               Foreground="#AE203D" FontSize="13" Margin="0,3,0,0"/>
+                                    <TextBlock Text="{Binding Duration}" FontSize="13" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding ShowVictim}" Value="True">
+                                    <Setter TargetName="WorkerCell" Property="Background" Value="#FFF0F2"/>
+                                    <Setter TargetName="WorkerCell" Property="BorderBrush" Value="#AE203D"/>
+                                    <Setter TargetName="WorkerCell" Property="BorderThickness" Value="5,0,0,0"/>
+                                    <Setter TargetName="SessionName" Property="Foreground" Value="#AE203D"/>
+                                    <Setter TargetName="SessionName" Property="FontSize" Value="20"/>
+                                    <Setter TargetName="VictimBadge" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="Rollback" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -237,16 +312,5 @@
             </DataGrid.Columns>
         </DataGrid>
         <local:OverviewArrows Grid.Row="1" x:Name="Arrows" IsHitTestVisible="False"/>
-        <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
-        <DockPanel Grid.Row="3" DataContext="{Binding SelectedItem, ElementName=OverviewGrid}">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,3,0,6">
-                <Button Click="InspectSql" Padding="9,3" Margin="0,0,12,0" Content="Inspect SQL and locks…"/>
-                <Button Click="InspectResource" Padding="9,3" Margin="0,0,12,0" Content="Resolve resource…"/>
-                <TextBlock FontWeight="SemiBold" Text="Execution stack and input buffer    "/>
-                <TextBlock Text="{Binding Session}" Foreground="#12655E"/>
-            </StackPanel>
-            <TextBox x:Name="FullSql" Text="{Binding Worker.Sql, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
-                     Padding="8" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-        </DockPanel>
     </Grid>
 </UserControl>

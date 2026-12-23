@@ -11,21 +11,23 @@ Open the solution with the .NET 10 SDK on Windows. Choose **SQL Server** for an 
 
 The Windows login needs access to master, the Extended Events session and target views, and the file reader for file imports. The app does not create sessions, grant access or change SQL Server settings. Missing events may have rolled over or been truncated. Compare counts only within the retained sample.
 
+Overview opens a single detected cycle in wait order. Choose **All workers** to see every reported worker and resource. This is the default when there are multiple cycles or none.
+
 ## Inspect SQL and locks
 
-Select a worker in Overview or Processes, then choose **Inspect SQL and locks**. Each execution frame and the input buffer can be inspected offline. The inspector includes all reported resources for that worker, even during an isolated walkthrough.
+Select a worker in **Processes**, then choose **Inspect SQL and locks**. Each execution frame and the input buffer can be inspected offline. The inspector includes all reported resources for that worker, even during an isolated walkthrough.
 
 Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
 
-The innermost frame opens first. Expand callers independently or use **Expand all** and **Collapse all**. Select a frame to target its definition controls. Lavender marks a transaction or trigger body surrounding the matched statement. The end marker describes the current source code. It cannot establish whether a later COMMIT or ROLLBACK ran.
+The innermost frame opens first. Expand callers independently or use **Expand all** and **Collapse all**. Select a frame to target its definition controls. A purple bracket in the line-number gutter marks a transaction or trigger body surrounding the matched statement. An open bracket means the end is unknown. The end marker describes the current source code. It cannot establish whether a later COMMIT or ROLLBACK ran.
 
 Operation badges show the SQL associated with each resource. Hover for the observed lock mode, typical modes and source statement. When the active SQL is unknown, a unique matching SELECT in the input buffer is labelled as an inference. A missing badge means the available evidence was insufficient.
 
-Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the current block or a directly linked EXEC caller with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Yellow shows captured SQL or an exact statement match. Blue shows a possible truncated prefix that uniquely matches a statement on the reported line. The rest of that statement comes from the current definition. Grey marks an unverified line when a reliable match is unavailable. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
+Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the current block or a directly linked EXEC caller with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Orange marks the likely statement requesting the resource. Yellow marks an exact or captured frame without a mapped request. The frame text indicates partial and unverified matches. Expand **Lock details** for SQL, typical modes and additional evidence. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
 
 ## Resolve lock resources
 
-Choose **Resolve resource** in Overview or Resources and exchanges. Select the resource by its R number and confirm the original SQL Server and database. The lookup uses Windows authentication and read-only metadata queries.
+Choose **Resolve resource** in **Resources and exchanges**. Select the resource by its R number and confirm the original SQL Server and database. The lookup uses Windows authentication and read-only metadata queries.
 
 - Physical lookup checks the captured database identity when available. It maps object IDs, HoBT IDs and file/page addresses to current objects, partitions and indexes. Page lookup uses sys.dm_db_page_info and requires access to that function.
 - For another copy of a database, select **Compare by schema, table and captured index name only**. This ignores physical identifiers. If the captured index name is absent, other visible indexes are listed as candidates only.
@@ -44,6 +46,8 @@ A unique match is a current candidate, not proof of historical contents. Rows, p
 **Auto resolve resources** is checked by default in the Extended Events import window. Selecting a deadlock looks up current key columns and procedure definitions on the source server. Clear the checkbox to skip both background reads for that import. XML imports also skip these reads. For manual lookups, confirm the SQL Server field in **Overview** and choose **Load procedures** or **Resolve keys**. Each button disables after all its lookups succeed. Changing the server resets both buttons. Switching deadlocks cancels pending lookups. Hover over the status for skipped keys. Full rows are fetched only when you open a resolved key.
 
 The app caches successful lookups in memory for the current import. Key candidates belong to one deadlock and server. Procedure definitions can be shared across deadlocks on the same server when the database, schema and name match. Choose **Refresh** in Overview to clear and reload the selected deadlock’s key values and procedure definitions from the displayed server. Other deadlocks retain their keys and reuse updated definitions for procedures they share. Reimport to refresh the entire batch. Opening a record still checks SQL Server for the current row.
+
+Click an underlined page number on a held or requested card to inspect the current page on the selected server. The app checks database identity and page ownership, runs DBCC PAGE only on demand, and checks the returned header before showing records. The records grid shows physical slot numbers in shaded row headers, separate from the table columns. SQL Server permissions and output formats vary. Physical records may include sensitive or deleted data. Page contents can change, and a page lock alone cannot identify which rows were involved.
 
 Click an underlined key on a held or requested Overview card to open the current record. The app checks the hash and key again and reads all visible columns on demand. The record window shows binary values as hexadecimal. Close it to resume the same walkthrough step.
 

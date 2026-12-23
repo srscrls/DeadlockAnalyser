@@ -2,6 +2,7 @@ namespace DeadlockAnalyser.Core;
 
 public sealed record LockRow(ProcessDetails Worker, LockEntry[] Held, LockEntry[] Requested)
 {
+    public bool ShowVictim { get; init; } = Worker.IsVictim;
     public static string Identity(ProcessDetails p) => $"SPID {p.Process.Spid ?? "?"}" +
         (p.Process.Ecid is null or "0" ? "" : $" / ECID {p.Process.Ecid}");
     internal static string ShortName(string name)
