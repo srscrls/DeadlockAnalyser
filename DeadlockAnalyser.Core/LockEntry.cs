@@ -15,6 +15,23 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
     public bool HasPage => Item.Type is "pagelock" or "ridlock" &&
         int.TryParse(Item.Attributes.GetValueOrDefault("fileid"), out int file) && file > 0 &&
         int.TryParse(Item.Attributes.GetValueOrDefault("pageid"), out int page) && page > 0;
+    private string PageAddress => $"{Item.Attributes["fileid"]}:{Item.Attributes["pageid"]}";
+    private string ObjectLabel => Item.ObjectName is { Length: > 0 } name
+        ? string.Join(".", name.Split('.').TakeLast(2))
+        : Name;
+    private string KeyLabel => !string.IsNullOrWhiteSpace(KeyValue) ? KeyValue :
+        !string.IsNullOrWhiteSpace(Item.Id) ? Item.Id : ObjectLabel;
+    private string InspectionResource => Item.Type switch
+    {
+        "pagelock" => $"Page Lock ({(HasPage ? PageAddress : ObjectLabel)})",
+        "ridlock" => $"RID Lock ({(HasPage ? PageAddress : ObjectLabel)})",
+        "keylock" => $"Key Lock ({KeyLabel})",
+        "objectlock" => $"Table Lock ({ObjectLabel})",
+        "exchangeEvent" => Name,
+        _ => $"{Item.Type} ({DisplayName})"
+    };
+    public string InspectionTitle => $"{Reference} {InspectionResource} - {(Pending ? "Requested" : "Held")} - {Mode}";
+
     public string Location
     {
         get
@@ -22,7 +39,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
             if (Exchange) return $"{Item.WaitType} · {Link.Activity}";
             string kind = Item.Type switch
             {
-                "pagelock" or "ridlock" when HasPage => $"Page {Item.Attributes.GetValueOrDefault("fileid", "?")}:{Item.Attributes.GetValueOrDefault("pageid", "?")}",
+                "pagelock" or "ridlock" when HasPage => $"Page {PageAddress}",
                 "keylock" => "Key",
                 "objectlock" => "Object",
                 _ => Item.Type

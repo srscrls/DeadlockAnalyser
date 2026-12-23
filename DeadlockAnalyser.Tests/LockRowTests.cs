@@ -32,6 +32,31 @@ public class LockRowTests
     }
 
     [Test]
+    public void InspectionTitlesIdentifyPagesAndObjectsForBothLockRoles()
+    {
+        var rows = LockRow.Build(Example());
+        Assert.That(rows[1].Held.Single().InspectionTitle, Is.EqualTo("R1 Page Lock (1:456) - Held - IX"));
+        Assert.That(rows[0].Requested.Single().InspectionTitle, Is.EqualTo("R1 Page Lock (1:456) - Requested - S"));
+        Assert.That(rows[0].Held.Single().InspectionTitle, Is.EqualTo("R2 Key Lock (k) - Held - X"));
+        Assert.That(rows[1].Requested.Single().InspectionTitle, Is.EqualTo("R2 Key Lock (k) - Requested - S"));
+        var key = rows[0].Held.Single() with { KeyValue = "StampRef = 4" };
+        Assert.That(key.InspectionTitle, Is.EqualTo("R2 Key Lock (StampRef = 4) - Held - X"));
+        var table = new Resource("objectlock", "t", "TestDb.dbo.Stamp", null, [new("a", "IX", null)], []);
+        var graph = new GraphDetails(new([], [new("a", "52", null, null, "", [])], [table]));
+        Assert.That(LockRow.Build(graph).Single().Held.Single().InspectionTitle,
+            Is.EqualTo("R1 Table Lock (dbo.Stamp) - Held - IX"));
+    }
+
+    [Test]
+    public void MissingKeyLockIdFallsBackToObjectName()
+    {
+        var resource = new Resource("keylock", null, "TestDb.dbo.Stamp", null, [new("a", "X", null)], []);
+        var graph = new GraphDetails(new([], [new("a", "52", null, null, "", [])], [resource]));
+        Assert.That(LockRow.Build(graph).Single().Held.Single().InspectionTitle,
+            Is.EqualTo("R1 Key Lock (dbo.Stamp) - Held - X"));
+    }
+
+    [Test]
     public void CycleStartsAtVictimAndExcludesUnrelatedOwner()
     {
         var graph = Example();

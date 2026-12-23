@@ -7,14 +7,11 @@ namespace DeadlockAnalyser;
 public partial class LockOverview
 {
     private CancellationTokenSource? procedureLookup;
-    private readonly Dictionary<string, Task<bool>> pendingProcedures = [];
 
     internal void StopProcedures()
     {
         procedureLookup?.Cancel();
         procedureLookup = null;
-        pendingProcedures.Clear();
-        explanations.Clear();
         operations.Clear();
         UpdateBadges();
         ProcedureStatus.Text = "";
@@ -83,15 +80,14 @@ public partial class LockOverview
             var stack = await Task.Run(() => new StackInspection(frames, definitions, locks, worker.Process.InputBuffer));
             if (token.IsCancellationRequested) return false;
             foreach (var entry in locks)
-                RememberExplanation(entry, stack.Explain(entry), stack.Matches.GetValueOrDefault(entry));
+                RememberStatement(entry, stack.Matches.GetValueOrDefault(entry));
             return complete && stack.Sources.All(s => s.Match != StatementMatch.Unverified);
         }
 
         bool complete = false;
         try
         {
-            foreach (var row in rows) pendingProcedures[row.Worker.Process.Id] = Inspect(row);
-            var results = await Task.WhenAll(pendingProcedures.Values);
+            var results = await Task.WhenAll(rows.Select(Inspect));
             if (token.IsCancellationRequested) return;
             int named = rows.Count(r => r.Worker.HasProcedure);
             int matched = rows.Where((r,i) => r.Worker.HasProcedure && results[i]).Count();
@@ -105,7 +101,6 @@ public partial class LockOverview
             {
                 procedureLookup = null;
                 UpdateRefreshButton();
-                pendingProcedures.Clear();
                 LoadProcedures.IsEnabled = !complete;
             }
         }

@@ -3,11 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <DataTemplate x:Key="Entry">
-            <Border Loaded="CardLoaded" Unloaded="CardUnloaded" MouseEnter="TraceCard" MouseLeave="TraceCard" Margin="4,3" Padding="7" CornerRadius="5" ToolTipService.ShowDuration="30000">
-                <Border.ToolTip>
-                    <ToolTip Opened="ShowExplanation" MaxWidth="420" Padding="12" FontSize="13"
-                             Background="White" Foreground="#203849" BorderBrush="#B8CBD5"/>
-                </Border.ToolTip>
+            <Border Loaded="CardLoaded" Unloaded="CardUnloaded" MouseEnter="TraceCard" MouseLeave="TraceCard" Margin="4,3" Padding="7" CornerRadius="5">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Background" Value="{x:Static local:LockColors.Held}"/>
@@ -153,7 +149,7 @@
             </WrapPanel>
             <WrapPanel x:Name="KeyTools" Visibility="Collapsed" Margin="0,0,0,5">
                 <TextBlock Text="SQL Server" VerticalAlignment="Center"/>
-                <TextBox x:Name="KeyServer" Width="165" Padding="5,3" Margin="7,0" TextChanged="ServerChanged"/>
+                <TextBox x:Name="KeyServer" Width="165" Padding="5,3" Margin="7,0"/>
                 <Button x:Name="RefreshResources" Click="RefreshSelected" Content="Refresh" Padding="10,3" Margin="0,0,8,0"
                         ToolTip="Clear and reload this deadlock’s key values and procedure definitions from the displayed server."/>
                 <Button x:Name="LoadProcedures" Click="ReloadProcedures" Content="Load procedures" Padding="10,3" Margin="0,0,8,0"

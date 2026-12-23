@@ -12,6 +12,7 @@ public partial class LockOverview : UserControl
     public LockOverview()
     {
         InitializeComponent();
+        KeyServer.TextChanged += ServerChanged;
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
     }
 
@@ -36,7 +37,6 @@ public partial class LockOverview : UserControl
             main.InspectWorker(row.Worker, row.Worker.ProcedureFrameIndex, KeyServer.Text.Trim());
     }
 
-    private readonly Dictionary<(string Process, int Resource, string Role, string Mode), string> explanations = [];
 
     private static (string, int, string, string) CardKey(LockEntry entry) =>
         (entry.Link.Request.ProcessId, entry.Number, entry.Link.Role, entry.Mode);
@@ -65,49 +65,13 @@ public partial class LockOverview : UserControl
         badge.Visibility = badge.Content == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    internal void RememberExplanation(LockEntry entry, string explanation, StatementLock? match)
+    internal void RememberStatement(LockEntry entry, StatementLock? match)
     {
         var key = CardKey(entry);
-        explanations[key] = explanation;
         if (match == null) operations.Remove(key);
         else operations[key] = new StatementBadge(match.Operation + (match.Inferred ? " · likely" : ""),
             System.Text.RegularExpressions.Regex.Replace(match.Sql.Trim(), @"\s+", " "), match.Sql);
         UpdateBadges();
-    }
-
-    private async void ShowExplanation(object sender, RoutedEventArgs args)
-    {
-        if (sender is not ToolTip { PlacementTarget: FrameworkElement { DataContext: LockEntry entry } } tip)
-            return;
-
-        var body = new StackPanel();
-        tip.Content = body;
-        void Add(string text, bool heading = false) => body.Children.Add(new TextBlock
-        {
-            Text = text, TextWrapping = TextWrapping.Wrap,
-            FontWeight = heading ? FontWeights.SemiBold : FontWeights.Normal,
-            Margin = new Thickness(0, heading ? 0 : 6, 0, 0)
-        });
-
-        Add($"{entry.Reference} · {(entry.Pending ? "Requested" : "Held")} · {entry.Mode} · {entry.Name}", true);
-        Add(LockExplanation.Evidence(entry));
-        pendingProcedures.TryGetValue(entry.Link.Request.ProcessId, out var pending);
-        if (!explanations.TryGetValue(CardKey(entry), out var reason))
-        {
-            var process = entry.Link.Participant?.Process;
-            var frame = process?.Frames.FirstOrDefault() ?? new DeadlockAnalyser.Core.Frame(null, null, process?.InputBuffer ?? "");
-            reason = await Task.Run(() => SqlInspection.Create(frame, null, [entry]).Explain(entry));
-            if (!tip.IsOpen || tip.Content != body || tip.PlacementTarget is not FrameworkElement target ||
-                !ReferenceEquals(target.DataContext, entry)) return;
-            explanations.TryAdd(CardKey(entry), reason);
-        }
-        var explanation = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) };
-        body.Children.Add(explanation);
-        explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
-        if (pending != null) await pending;
-        if (tip.Content == body)
-            explanation.Text = explanations.GetValueOrDefault(CardKey(entry), reason);
-        Add($"{entry.Resource.Resource.Type} · {entry.Resource.Resource.Id} · {entry.Link.Role} {entry.Link.Request.RequestType}");
     }
 
     private void CardLoaded(object sender, System.Windows.RoutedEventArgs e)
@@ -149,7 +113,7 @@ public partial class LockOverview : UserControl
         KeyServer.IsEnabled = true;
     }
 
-    private void ServerChanged(object sender, RoutedEventArgs e)
+    private void ServerChanged(object sender, TextChangedEventArgs e)
     {
         StopProcedures();
         if (keyValues.Count > 0)

@@ -14,7 +14,7 @@ public partial class SqlInspector : Window
     private readonly LockRow row;
     private readonly Frame[] frames;
     private readonly CancellationTokenSource closing = new();
-    internal event Action<LockEntry, string, StatementLock?>? ProcedureExplanation;
+    internal event Action<LockEntry, StatementLock?>? StatementMatched;
     private int revision;
 
     private readonly List<Expander> panels = [];
@@ -148,18 +148,17 @@ public partial class SqlInspector : Window
         Advice.Text = LockExplanation.Advice(row);
         string Summary(LockEntry entry)
         {
-            var location = entry.KeyValue ?? entry.Location;
-            if (!stack.Matches.TryGetValue(entry, out var match)) return location;
+            if (!stack.Matches.TryGetValue(entry, out var match)) return "No matching SQL statement";
             var frame = stack.Sources[match.FrameIndex];
             int line = frame.Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
                 (frame.Match == StatementMatch.Captured && int.TryParse(frames[match.FrameIndex].Line, out int reported)
                     ? reported : 1 + frame.Text.AsSpan(0, frame.Start).Count('\n'));
-            return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line} · {location}";
+            return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}";
         }
 
         Reasons.ItemsSource = locks.Select(e => new
         {
-            Title = $"{e.Reference} · {(e.Pending ? "Requested" : "Held")} · {e.Mode} · {e.Name}",
+            Title = e.InspectionTitle,
             Ink = e.Exchange ? Brushes.Indigo : e.Pending ? LockColors.RequestedText : LockColors.HeldText,
             Fill = e.Exchange ? Brushes.Lavender : e.Pending ? LockColors.Requested : LockColors.Held,
             Summary = Summary(e),
@@ -168,7 +167,7 @@ public partial class SqlInspector : Window
             Explanation = stack.Explain(e)
         }).ToArray();
         if (publish)
-            foreach (var entry in locks) ProcedureExplanation?.Invoke(entry, stack.Explain(entry), stack.Matches.GetValueOrDefault(entry));
+            foreach (var entry in locks) StatementMatched?.Invoke(entry, stack.Matches.GetValueOrDefault(entry));
         for (int i = 0; i < frames.Length; i++)
         {
             var frame = frames[i];
@@ -196,7 +195,7 @@ public partial class SqlInspector : Window
             foreach (var (entry, match) in mapped)
                 summaries.Children.Add(new TextBlock
                 {
-                    Text = $"{match.Operation} · {entry.Reference} {(entry.Pending ? "requested" : "held")} {entry.Mode}",
+                    Text = $"{match.Operation} · {entry.InspectionTitle}", TextWrapping = TextWrapping.Wrap,
                     Foreground = entry.Pending ? LockColors.RequestedText : LockColors.HeldText,
                     FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 4, 18, 6)
                 });

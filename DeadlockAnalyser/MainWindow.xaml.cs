@@ -47,7 +47,7 @@ public partial class MainWindow : Window
         var keys = Overview.Cache.Keys(source.Graph, server ?? inspectionServer);
         var row = LockRow.Build(new GraphDetails(source.Graph), keyValues: keys).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
         var inspector = new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this, Cache = Overview.Cache };
-        if (procedureFrame.HasValue) inspector.ProcedureExplanation += Overview.RememberExplanation;
+        if (procedureFrame.HasValue) inspector.StatementMatched += Overview.RememberStatement;
         inspector.ShowDialog();
     }
 
