@@ -1,0 +1,88 @@
+using DeadlockAnalyser.Core;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+
+namespace DeadlockAnalyser;
+
+internal static class SqlSourceRenderer
+{
+    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, bool requestedStatement, int? focus = null)
+    {
+        SourceText.Document.Blocks.Clear();
+        var paragraph = new Paragraph { Margin = new Thickness(0) };
+        SourceText.Document.Blocks.Add(paragraph);
+        var starts = new List<TextPointer> { paragraph.ContentStart.GetPositionAtOffset(0, LogicalDirection.Backward)! };
+        var cuts = sql.Hits.SelectMany(h => new[] { h.Offset, h.Offset + h.Length })
+            .Concat(sql.Acquisitions.SelectMany(x => new[] { x.Start, x.End }))
+            .Concat([0, sql.Start, sql.End, sql.Text.Length])
+            .Where(x => x >= 0)
+            // A highlight ending between CR and LF must not produce two line breaks.
+            .Where(x => x == 0 || x == sql.Text.Length || sql.Text[x-1] != '\r' || sql.Text[x] != '\n')
+            .Distinct().Order().ToArray();
+        Run? first = null;
+        Run? resource = null;
+        for (int i = 1; i < cuts.Length; i++)
+        {
+            int a = cuts[i-1], b = cuts[i];
+            foreach (var line in sql.Text.AsSpan(a, b - a).EnumerateLines())
+            {
+                int length = line.Length;
+                if (length > 0) AddRun(a, a + length);
+                a += length;
+                if (a >= b) break;
+                var newline = new LineBreak();
+                paragraph.Inlines.Add(newline);
+                starts.Add(newline.ElementEnd.GetPositionAtOffset(0, LogicalDirection.Backward)!);
+                a += sql.Text[a] == '\r' && a + 1 < b && sql.Text[a + 1] == '\n' ? 2 : 1;
+            }
+        }
+
+        void AddRun(int a, int b)
+        {
+            var run = new Run(sql.Text[a..b]);
+            bool statement = a >= sql.Start && a < sql.End;
+            if (focus == null && statement) first ??= run;
+            var hits = sql.Hits.Where(h => h.Offset <= a && a < h.Offset + h.Length).Select(h => h.Entry).ToArray();
+            var acquisitions = sql.Acquisitions.Where(x => a >= x.Start && a < x.End).ToArray();
+            var requested = statement && requestedStatement;
+            if (acquisitions.Length > 0 && !requested)
+            {
+                run.Background = LockColors.Held;
+                run.Foreground = LockColors.HeldText;
+                run.ToolTip = string.Join("\n", acquisitions.Select(x => x.Summary));
+            }
+            else if (requested)
+            {
+                run.Background = LockColors.Requested;
+                run.Foreground = LockColors.RequestedText;
+            }
+            else if (statement && sql.Confirmed)
+                run.Background = LockColors.Frame;
+
+            if (hits.Length > 0)
+            {
+                run.FontWeight = FontWeights.Bold;
+                run.ToolTip ??= string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
+                if (statement || hits.Any(h => acquisitions.Any(x => x.Entry == h)))
+                    run.TextDecorations = TextDecorations.Underline;
+            }
+            if (focus >= 0 && a >= focus && (requested || acquisitions.Length > 0))
+            {
+                run.FontWeight = FontWeights.Bold;
+                first ??= run;
+                if (hits.Length > 0) resource ??= run;
+            }
+            paragraph.Inlines.Add(run);
+        }
+        if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
+        SourceText.ScrollToHome();
+        first = resource ?? first;
+        if (first != null) SourceText.Loaded += (_, _) =>
+        {
+            if (first.Parent == paragraph && paragraph.Parent == SourceText.Document)
+                first.BringIntoView();
+        };
+        return starts;
+    }
+}

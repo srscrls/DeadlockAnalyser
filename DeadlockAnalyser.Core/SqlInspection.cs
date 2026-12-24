@@ -126,8 +126,14 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         var block = active == null ? null : visitor.Blocks.FirstOrDefault(b => b.Contains(active));
         var acquisitions = errors.Count == 0 && match is StatementMatch.Exact or StatementMatch.Partial
             ? FindAcquisitions(visitor, start, locks) : [];
+        int firstLine = match == StatementMatch.Captured && int.TryParse(frame.Line, out int reported) &&
+            reported > 0 && reported <= int.MaxValue - text.Length ? reported : 1;
+        if (errors.Count == 0 && active != null && match != StatementMatch.Unverified &&
+            (definition != null || visitor.Statements.Count == 1))
+            acquisitions.AddRange(ActiveKeyLocks(active, locks).Select(a => a with { Line = firstLine - 1 + a.Line }));
         return new(text, start, end, status, hits, match)
         {
+            FirstLine = firstLine,
             Operation = active switch
             {
                 UpdateStatement => "UPDATE", DeleteStatement => "DELETE", InsertStatement => "INSERT",
@@ -155,6 +161,54 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement or PredicateSetStatement;
 
     public IReadOnlyList<LockAcquisition> Acquisitions { get; init; } = [];
+
+    // One statement can already own a key while waiting on another key in the same index.
+    // Only attribute writes to the actual target and shared reads to a SELECT source.
+    private static IEnumerable<LockAcquisition> ActiveKeyLocks(TSqlStatement statement, LockEntry[] locks)
+    {
+        var tables = new TableReferences();
+        string operation;
+        string mode;
+        switch (statement)
+        {
+            case UpdateStatement update when update.UpdateSpecification.Target is NamedTableReference target:
+                operation = "UPDATE";
+                mode = "X";
+                update.UpdateSpecification.FromClause?.Accept(tables);
+                var aliases = tables.Named.Where(t => target.SchemaObject.Identifiers.Count == 1 &&
+                    string.Equals(t.Alias?.Value, target.SchemaObject.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (aliases.Length > 1) yield break;
+                tables.Tables.Clear();
+                tables.Tables.Add(aliases.SingleOrDefault()?.SchemaObject ?? target.SchemaObject);
+                break;
+            case InsertStatement insert when insert.InsertSpecification.InsertSource is SelectInsertSource select:
+                operation = "INSERT";
+                mode = "S";
+                select.Accept(tables);
+                break;
+            case SelectStatement read:
+                operation = "SELECT";
+                mode = "S";
+                read.Accept(tables);
+                break;
+            default:
+                yield break;
+        }
+        foreach (var entry in locks.Where(e => !e.Pending && e.Mode == mode))
+        {
+            var resource = entry.Resource.Resource;
+            if (resource.Type != "keylock" || resource.ObjectName is not { } name ||
+                !tables.Tables.Any(t => Matches(t.Identifiers.Select(id => id.Value), name))) continue;
+            bool sameIndex = locks.Any(w => w.Link.Role == "Waiter" && w.Mode == mode &&
+                w.Link.Request.ProcessId == entry.Link.Request.ProcessId && w.Number != entry.Number &&
+                w.Resource.Resource.Type == "keylock" && w.Resource.Resource.ObjectName == name &&
+                w.Resource.Resource.IndexName == resource.IndexName &&
+                w.Resource.Resource.Attributes.GetValueOrDefault("hobtid") == resource.Attributes.GetValueOrDefault("hobtid"));
+            if (sameIndex)
+                yield return new(entry, statement.StartOffset, statement.StartOffset + statement.FragmentLength,
+                    statement.StartLine, operation);
+        }
+    }
 
     private static List<LockAcquisition> FindAcquisitions(TableReferences visitor, int start, LockEntry[] locks)
     {
@@ -198,6 +252,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         return result;
     }
 
+    public int FirstLine { get; init; } = 1;
     public string? Operation { get; init; }
 
     private static bool Identifier(TSqlParserToken token) =>

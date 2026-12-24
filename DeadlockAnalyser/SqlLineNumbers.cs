@@ -10,6 +10,9 @@ namespace DeadlockAnalyser;
 // Position numbers from the laid-out SQL so wrapping and scrolling never change source line numbers.
 internal sealed class SqlLineNumbers : FrameworkElement
 {
+    private readonly int firstLine;
+    private readonly int activeLine;
+    private readonly Brush? activeInk;
     private readonly RichTextBox editor;
     private readonly IReadOnlyList<TextPointer> starts;
     private readonly (int First, int Last, bool HasEnd)[] scopes;
@@ -17,12 +20,15 @@ internal sealed class SqlLineNumbers : FrameworkElement
     private readonly Typeface face;
     private readonly Brush ink = new SolidColorBrush(Color.FromRgb(85, 105, 126));
 
-    public SqlLineNumbers(RichTextBox editor, IReadOnlyList<TextPointer> starts, SqlInspection sql)
+    public SqlLineNumbers(RichTextBox editor, IReadOnlyList<TextPointer> starts, SqlInspection sql, int activeLine = -1, Brush? activeInk = null)
     {
+        firstLine = sql.FirstLine;
+        this.activeLine = activeLine;
+        this.activeInk = activeInk;
         this.editor = editor;
         this.starts = starts;
         face = new Typeface(editor.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        numberWidth = 18 + Math.Max(2, starts.Count.ToString(CultureInfo.InvariantCulture).Length) * editor.FontSize * 0.65;
+        numberWidth = 18 + Math.Max(2, (firstLine - 1 + starts.Count).ToString(CultureInfo.InvariantCulture).Length) * editor.FontSize * 0.65;
         // Scope offsets are exclusive at the end. Count source lines, not wrapped display rows.
         int LineAt(int offset)
         {
@@ -79,7 +85,12 @@ internal sealed class SqlLineNumbers : FrameworkElement
             var rect = Position(i);
             if (rect.IsEmpty || rect.Top + offset > ActualHeight) break;
             var color = scopes.Any(s => i >= s.First && i <= s.Last) ? Brushes.DarkSlateBlue : ink;
-            var number = new FormattedText((i + 1).ToString(CultureInfo.InvariantCulture),
+            if (i == activeLine && activeInk != null)
+            {
+                dc.DrawRectangle(activeInk, null, new Rect(0, rect.Top + offset, numberWidth, rect.Height));
+                color = Brushes.White;
+            }
+            var number = new FormattedText((i + firstLine).ToString(CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, editor.FontSize, color, dpi);
             dc.DrawText(number, new Point(numberWidth - number.Width - 7, rect.Top + offset));
         }

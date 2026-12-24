@@ -146,9 +146,21 @@ public partial class LockOverview : UserControl
         StopProcedures();
     }
 
-    private void UpdateRefreshButton() =>
+    private bool useModal;
+
+    private void OpenWalkthrough(object sender, RoutedEventArgs e)
+    {
+        if (graph == null || !useModal) return;
+        new WalkthroughWindow(graph, paths, Math.Max(0, PathPicker.SelectedIndex - 1),
+            keyValues, KeyServer.Text.Trim(), Cache, capture) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private void UpdateRefreshButton()
+    {
+        WalkthroughButton.IsEnabled = useModal && lookup == null && procedureLookup == null;
         RefreshResources.IsEnabled = capture != null && lookup == null && procedureLookup == null &&
             !string.IsNullOrWhiteSpace(KeyServer.Text);
+    }
 
     private void RefreshSelected(object sender, RoutedEventArgs e)
     {
@@ -247,6 +259,9 @@ public partial class LockOverview : UserControl
         LoadProcedures.Visibility = procedures ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
+        useModal = details != null && cycles.Paths.Count > 0 && WalkthroughSequence.SupportsModal(details);
+        WalkthroughButton.Visibility = useModal ? Visibility.Visible : Visibility.Collapsed;
+        StartButton.Visibility = useModal ? Visibility.Collapsed : Visibility.Visible;
         if (keys && source != null)
         {
             var saved = Cache.Keys(source, server.Trim());
@@ -312,7 +327,7 @@ public partial class LockOverview : UserControl
         WalkPanel.Visibility = Visibility.Collapsed;
         Legend.Visibility = Visibility.Visible;
         StartButton.Content = "Step through";
-        StartButton.IsEnabled = paths.Paths.Count > 0;
+        StartButton.IsEnabled = !useModal && paths.Paths.Count > 0;
         DisplayRows(cycleRows, 0);
     }
 

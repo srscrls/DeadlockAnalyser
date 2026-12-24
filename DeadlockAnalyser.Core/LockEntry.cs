@@ -40,7 +40,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
             string kind = Item.Type switch
             {
                 "pagelock" or "ridlock" when HasPage => $"Page {PageAddress}",
-                "keylock" => "Key",
+                "keylock" => string.IsNullOrWhiteSpace(Item.Id) ? "Key" : $"Key · {Item.Id}",
                 "objectlock" => "Object",
                 _ => Item.Type
             };

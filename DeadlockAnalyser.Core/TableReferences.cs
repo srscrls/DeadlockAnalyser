@@ -17,10 +17,11 @@ internal sealed class TableReferences : TSqlFragmentVisitor
     public override void Visit(TSqlBatch node) => Blocks.Add(node.Statements);
     public override void Visit(StatementList node) => Blocks.Add(node.Statements);
 
+    public List<NamedTableReference> Named { get; } = [];
     public List<SchemaObjectName> Tables { get; } = [];
     public override void ExplicitVisit(NamedTableReference node)
     {
-        if (node.SchemaObject != null) Tables.Add(node.SchemaObject);
+        if (node.SchemaObject != null) { Tables.Add(node.SchemaObject); Named.Add(node); }
         base.ExplicitVisit(node);
     }
 }

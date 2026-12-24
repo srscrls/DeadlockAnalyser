@@ -1,5 +1,11 @@
 # DeadlockAnalyser
 
+## Deadlock Walkthrough
+
+For a two-process deadlock without exchange resources, Overview uses **Deadlock Walkthrough** instead of inline stepping. The window opens on the selected cycle, or Cycle 1 from **All workers**. Open it after resource lookups finish. Select a cycle and use **Next**, **Previous** or the step labels. **Show full deadlock** jumps to the outcome, where the victim is identified. For larger deadlocks or any report containing a parallel exchange, use the Overview cycle picker and **Step through** instead.
+
+The report is a snapshot. The walkthrough presents ownership before waits and reconstructs a possible sequence. Green marks likely acquisitions, amber marks requests and purple brackets show transaction or trigger scope. Each pane has its own frame picker. Missing SQL matches are left unhighlighted. The walkthrough uses cached definitions and keys. Underlined resource links query current data, which may differ from the original records.
+
 ## Import from SQL Server
 
 Open the solution with the .NET 10 SDK on Windows. Choose **SQL Server** for an on-demand, read-only import of xml_deadlock_report events from the running system_health session.
@@ -11,7 +17,7 @@ Open the solution with the .NET 10 SDK on Windows. Choose **SQL Server** for an 
 
 The Windows login needs access to master, the Extended Events session and target views, and the file reader for file imports. The app does not create sessions, grant access or change SQL Server settings. Missing events may have rolled over or been truncated. Compare counts only within the retained sample.
 
-Overview opens a single detected cycle in wait order. Choose **All workers** to see every reported worker and resource. This is the default when there are multiple cycles or none.
+Overview selects **Cycle 1** when exactly one cycle is found and the search is complete. Choose **All workers** to see every reported worker and resource. This is the default when there are multiple cycles or none.
 
 ## Inspect SQL and locks
 

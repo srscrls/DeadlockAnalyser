@@ -9,6 +9,34 @@ public class StackInspectionTests
         new(1, new(new("keylock", "r", "Db.dbo.Stamp", null, [], []), []),
             new(new("p", mode, null), role, null, null));
 
+    [TestCase("UPDATE o SET Id=2 FROM dbo.Stamp o JOIN @ids i ON i.Id=o.Id", "X", "UPDATE", 1)]
+    [TestCase("INSERT INTO dbo.Log SELECT (SELECT Id FROM Stamp WHERE Id=p.Id) FROM Stamp p", "S", "INSERT", 2)]
+    public void ActiveStatementCanOwnAndRequestDifferentKeys(string sql, string mode, string operation, int references)
+    {
+        var owner = Entry(mode, "Owner");
+        var waiter = Entry(mode, "Waiter") with { Number = 2 };
+        var stack = new StackInspection([new("dbo.P", "1265", sql)], [null], [owner, waiter]);
+        var source = stack.Sources.Single();
+        Assert.That(source.FirstLine, Is.EqualTo(1265));
+        Assert.That(source.Acquisitions.Single().Line, Is.EqualTo(1265));
+        Assert.That(stack.Matches[owner].Inferred, Is.True);
+        Assert.That(stack.Matches[owner].Operation, Is.EqualTo(operation));
+        Assert.That(stack.Matches[waiter].Sql, Is.EqualTo(stack.Matches[owner].Sql));
+        Assert.That(source.Hits.Count(h => h.Entry == owner), Is.EqualTo(references));
+        Assert.That(owner.Location, Does.Contain("Key · r"));
+    }
+
+    [TestCase("UPDATE o SET Id=1 FROM dbo.Other o JOIN dbo.Stamp s ON s.Id=o.Id", "X")]
+    [TestCase("INSERT INTO dbo.Stamp SELECT Id FROM dbo.Other", "S")]
+    [TestCase("SELECT * FROM dbo.Stamp", "X")]
+    public void DoesNotTreatAnUnrelatedReadOrWriteAsTheHeldLock(string sql, string mode)
+    {
+        var owner = Entry(mode, "Owner");
+        var waiter = Entry(mode, "Waiter") with { Number = 2 };
+        var stack = new StackInspection([new("dbo.P", "1", sql)], [null], [owner, waiter]);
+        Assert.That(stack.Matches.ContainsKey(owner), Is.False);
+    }
+
     private const string Read = "SELECT * FROM dbo.Stamp WHERE Id=5";
     private const string Write = "UPDATE dbo.Stamp SET Id=4";
     private static readonly LockEntry Held = Entry("X", "Owner");
