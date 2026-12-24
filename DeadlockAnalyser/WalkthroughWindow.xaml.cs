@@ -29,6 +29,13 @@ public partial class WalkthroughWindow : Window
         this.cache = cache;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        void FocusResource(LockEntry? entry)
+        {
+            First.Highlights.Focus(entry);
+            Second.Highlights.Focus(entry);
+        }
+        First.ResourceHovered += FocusResource;
+        Second.ResourceHovered += FocusResource;
         First.Cards.Margin = new Thickness(0, 0, 64, 0);
         Second.Cards.Margin = new Thickness(64, 0, 0, 0);
         if (capture != null)

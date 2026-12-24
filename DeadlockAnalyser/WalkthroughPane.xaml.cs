@@ -22,7 +22,17 @@ public partial class WalkthroughPane : UserControl
     private LockEntry? wait;
     private bool updating;
 
-    public WalkthroughPane() => InitializeComponent();
+    internal SqlHighlights Highlights { get; } = new();
+    internal event Action<LockEntry?>? ResourceHovered;
+
+    public WalkthroughPane()
+    {
+        InitializeComponent();
+        Owned.MouseEnter += (_, _) => ResourceHovered?.Invoke(owner);
+        Waiting.MouseEnter += (_, _) => ResourceHovered?.Invoke(wait);
+        Owned.MouseLeave += (_, _) => ResourceHovered?.Invoke(null);
+        Waiting.MouseLeave += (_, _) => ResourceHovered?.Invoke(null);
+    }
 
     internal void Display(LockRow row, StackInspection inspection, LockEntry? owner,
         LockEntry? wait, bool victim, string blocker)
@@ -105,7 +115,8 @@ public partial class WalkthroughPane : UserControl
         Frames.ToolTip = source.Status;
         bool Mapped(LockEntry? entry) => entry != null && stack.Matches.TryGetValue(entry, out var m) && m.FrameIndex == index;
         var acquisitions = source.Acquisitions.Where(a => a.Entry == owner).ToArray();
-        bool requested = Mapped(wait) || (owner?.Pending == true && Mapped(owner));
+        var requests = new[] { owner, wait }.OfType<LockEntry>().Where(e => e.Pending && Mapped(e)).ToArray();
+        bool requested = requests.Length > 0;
         var sql = source with
         {
             Acquisitions = acquisitions,
@@ -121,7 +132,8 @@ public partial class WalkthroughPane : UserControl
             Padding = new Thickness(4)
         };
         editor.Document.LineHeight = 21;
-        var starts = SqlSourceRenderer.Render(sql, editor, requested, focus);
+        Highlights.Clear();
+        var starts = SqlSourceRenderer.Render(sql, editor, Highlights, requests, focus);
         Source.Children.Clear();
         Source.Children.Add(new SqlLineNumbers(editor, starts, sql, line,
             requested ? LockColors.RequestedText : LockColors.HeldText));

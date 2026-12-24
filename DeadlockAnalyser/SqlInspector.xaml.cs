@@ -138,6 +138,13 @@ public partial class SqlInspector : Window
         finally { Busy(false); }
     }
 
+    private readonly SqlHighlights highlights = new();
+
+    private void FocusResource(object sender, System.Windows.Input.MouseEventArgs e) =>
+        highlights.Focus(((Border)sender).Tag as LockEntry);
+
+    private void ClearResource(object sender, System.Windows.Input.MouseEventArgs e) => highlights.Focus(null);
+
     private async Task Display(bool publish)
     {
         int current = ++revision;
@@ -156,8 +163,10 @@ public partial class SqlInspector : Window
             return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}";
         }
 
+        highlights.Clear();
         Reasons.ItemsSource = locks.Select(e => new
         {
+            Entry = e,
             Title = e.InspectionTitle,
             Ink = e.Exchange ? Brushes.Indigo : e.Pending ? LockColors.RequestedText : LockColors.HeldText,
             Fill = e.Exchange ? Brushes.Lavender : e.Pending ? LockColors.Requested : LockColors.Held,
@@ -206,7 +215,8 @@ public partial class SqlInspector : Window
                 FontFamily = new FontFamily("Consolas"), FontSize = 14, MaxHeight = 320,
                 MinHeight = 64, Padding = new Thickness(6), BorderThickness = new Thickness(0)
             };
-            var starts = SqlSourceRenderer.Render(sql, editor, mapped.Any(m => m.Key.Pending));
+            var requests = mapped.Where(m => m.Key.Pending).Select(m => m.Key).ToArray();
+            var starts = SqlSourceRenderer.Render(sql, editor, highlights, requests);
             if (texts[i] != null || sql.Acquisitions.Count > 0 || sql.Scopes.Count > 0)
             {
                 var source = new DockPanel();

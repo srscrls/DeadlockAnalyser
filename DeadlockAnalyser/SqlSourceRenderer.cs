@@ -7,7 +7,7 @@ namespace DeadlockAnalyser;
 
 internal static class SqlSourceRenderer
 {
-    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, bool requestedStatement, int? focus = null)
+    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, SqlHighlights highlights, LockEntry[] requests, int? focus = null)
     {
         SourceText.Document.Blocks.Clear();
         var paragraph = new Paragraph { Margin = new Thickness(0) };
@@ -45,7 +45,7 @@ internal static class SqlSourceRenderer
             if (focus == null && statement) first ??= run;
             var hits = sql.Hits.Where(h => h.Offset <= a && a < h.Offset + h.Length).Select(h => h.Entry).ToArray();
             var acquisitions = sql.Acquisitions.Where(x => a >= x.Start && a < x.End).ToArray();
-            var requested = statement && requestedStatement;
+            var requested = statement && requests.Length > 0;
             if (acquisitions.Length > 0 && !requested)
             {
                 run.Background = LockColors.Held;
@@ -64,8 +64,6 @@ internal static class SqlSourceRenderer
             {
                 run.FontWeight = FontWeights.Bold;
                 run.ToolTip ??= string.Join("\n", hits.Select(e => $"{e.Reference} · {e.Mode} · {e.Name}"));
-                if (statement || hits.Any(h => acquisitions.Any(x => x.Entry == h)))
-                    run.TextDecorations = TextDecorations.Underline;
             }
             if (focus >= 0 && a >= focus && (requested || acquisitions.Length > 0))
             {
@@ -74,6 +72,10 @@ internal static class SqlSourceRenderer
                 if (hits.Length > 0) resource ??= run;
             }
             paragraph.Inlines.Add(run);
+            var matches = hits.Where(h => (requested && requests.Contains(h)) ||
+                acquisitions.Any(x => x.Entry == h)).ToArray();
+            highlights.Add(run, matches);
+            if (focus == null && statement && matches.Length > 0) resource ??= run;
         }
         if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
         SourceText.ScrollToHome();

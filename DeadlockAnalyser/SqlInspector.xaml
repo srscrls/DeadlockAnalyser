@@ -76,7 +76,8 @@
                     <ItemsControl x:Name="Reasons">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="White" Margin="0,0,0,9" CornerRadius="5">
+                                <Border Background="White" Margin="0,0,0,9" CornerRadius="5" Tag="{Binding Entry}"
+                                        MouseEnter="FocusResource" MouseLeave="ClearResource">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Padding="10,7"
                                                    Foreground="{Binding Ink}" Background="{Binding Fill}"/>
