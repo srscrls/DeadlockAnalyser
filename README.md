@@ -23,7 +23,15 @@ Overview selects **Cycle 1** when exactly one cycle is found and the search is c
 
 Select a worker in **Processes**, then choose **Inspect SQL and locks**. Each execution frame and the input buffer can be inspected offline. The inspector includes all reported resources for that worker, even during an isolated walkthrough.
 
-Check the server, database, schema and procedure before selecting **Load definition**. File imports default to the local instance. Extended Events imports reuse the selected server name. The app uses Windows authentication and a parameterized metadata query. It never runs the captured batch. If SQL Server cannot return a visible definition, the captured text stays available.
+Choose a frame and select **Load SQL** in either the inspector or a walkthrough pane.
+
+- **SQL Server** uses Windows authentication and a parameterized metadata query. Confirm the server, database, schema and procedure or trigger, then select **Load definition**.
+- **From file** reads a local .sql or .txt file and previews the contents.
+- **Paste SQL** accepts a definition or SQL batch. Use **Preview match** to see the highlighted statement.
+
+Review the exact, partial or unverified result before choosing **Apply SQL**. Unverified sources are available for reading without verified lock attribution. The application never executes supplied SQL. **Cancel** discards edits. **Reset to captured SQL** selects the original XML for the frame.
+
+Selections are kept in memory for the current import, separately for each process and frame. Both windows share the selection, and Overview recalculates its SQL badges when you close the window. Manual choices take precedence over automatic lookups and survive **Refresh**. Reimporting clears them. Changing SQL in a walkthrough preserves the current step.
 
 The innermost frame opens first. Expand callers independently or use **Expand all** and **Collapse all**. Select a frame to target its definition controls. A purple bracket in the line-number gutter marks a transaction or trigger body surrounding the matched statement. An open bracket means the end is unknown. The end marker describes the current source code. It cannot establish whether a later COMMIT or ROLLBACK ran.
 
@@ -49,7 +57,7 @@ The lookup uses the waiter’s KEY resource, database ID and HoBT to select the 
 
 A unique match is a current candidate, not proof of historical contents. Rows, permissions and physical IDs can change. Multiple matches are treated as ambiguous. No captured SQL is executed.
 
-**Auto resolve resources** is checked by default in the Extended Events import window. Selecting a deadlock looks up current key columns and procedure definitions on the source server. Clear the checkbox to skip both background reads for that import. XML imports also skip these reads. For manual lookups, confirm the SQL Server field in **Overview** and choose **Load procedures** or **Resolve keys**. Each button disables after all its lookups succeed. Changing the server resets both buttons. Switching deadlocks cancels pending lookups. Hover over the status for skipped keys. Full rows are fetched only when you open a resolved key.
+**Auto resolve resources** is checked by default in the Extended Events import window. Selecting a deadlock looks up current key columns and procedure definitions on the source server. Clear the checkbox to skip both background reads for that import. XML imports also skip these reads. For manual key lookup, confirm the SQL Server field in **Overview** and choose **Resolve keys**. Use **Load SQL** in the inspector or walkthrough for individual frames. Switching deadlocks cancels pending lookups. Hover over the status for skipped keys. Full rows are fetched only when you open a resolved key.
 
 The app caches successful lookups in memory for the current import. Key candidates belong to one deadlock and server. Procedure definitions can be shared across deadlocks on the same server when the database, schema and name match. Choose **Refresh** in Overview to clear and reload the selected deadlock’s key values and procedure definitions from the displayed server. Other deadlocks retain their keys and reuse updated definitions for procedures they share. Reimport to refresh the entire batch. Opening a record still checks SQL Server for the current row.
 
@@ -59,4 +67,4 @@ Click an underlined key on a held or requested Overview card to open the current
 
 Open SQL and lock inspection to see the likely acquisition line and lock explanations. Unavailable or unmatched definitions leave captured SQL in use.
 
-Click an underlined procedure in **Overview** to open the stack with the innermost frame expanded and use the cached definition when available. **Load definition** reads a fresh copy from the selected SQL Server. A matching statement is highlighted and scrolled into view. If the lookup fails, the inspector retains captured SQL and lets you correct the connection fields. Ad hoc batches have no procedure link.
+Click an underlined procedure in **Overview** to inspect the stack with its procedure frame selected. For ad hoc SQL, open the inspector from **Processes**.

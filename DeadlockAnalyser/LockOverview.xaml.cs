@@ -151,8 +151,10 @@ public partial class LockOverview : UserControl
     private void OpenWalkthrough(object sender, RoutedEventArgs e)
     {
         if (graph == null || !useModal) return;
-        new WalkthroughWindow(graph, paths, Math.Max(0, PathPicker.SelectedIndex - 1),
-            keyValues, KeyServer.Text.Trim(), Cache, capture) { Owner = Window.GetWindow(this) }.ShowDialog();
+        var dialog = new WalkthroughWindow(graph, paths, Math.Max(0, PathPicker.SelectedIndex - 1),
+            keyValues, KeyServer.Text.Trim(), Cache, capture) { Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
+        if (dialog.SourceChanged) RefreshStatements();
     }
 
     private void UpdateRefreshButton()
@@ -256,7 +258,6 @@ public partial class LockOverview : UserControl
         bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
         KeyTools.Visibility = keys || procedures ? Visibility.Visible : Visibility.Collapsed;
         ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
-        LoadProcedures.Visibility = procedures ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
         useModal = details != null && cycles.Paths.Count > 0 && WalkthroughSequence.SupportsModal(details);

@@ -32,8 +32,13 @@
                     <Border Name="Badge" Grid.Column="1" CornerRadius="4" Margin="9,0" Padding="7,4" VerticalAlignment="Center">
                         <TextBlock Name="State" FontWeight="SemiBold" FontSize="13"/>
                     </Border>
-                    <ComboBox Name="Frames" Grid.Column="2" SelectionChanged="ChangeFrame" Padding="6,4" VerticalAlignment="Center"/>
                 </Grid>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+                    <Button DockPanel.Dock="Right" Name="LoadSql" Content="Load SQL…" Foreground="White"
+                            Background="#12655E" Padding="12,5" Margin="8,0,0,0"/>
+                    <ComboBox Name="Frames" SelectionChanged="ChangeFrame" Padding="6,4" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Top" Name="SourceBar" TextElement.FontSize="13" Margin="0,0,0,7"/>
                 <DockPanel Name="Source"/>
             </DockPanel>
         </Border>

@@ -6,6 +6,38 @@ namespace DeadlockAnalyser.Tests;
 public class ResolutionCacheTests
 {
     [Test]
+    public void OverridesFollowTheParticipantAndFrameAcrossViews()
+    {
+        var first = new Participant("p", "51", null, null, null, [new("dbo.P", "1", "SELECT 1")]);
+        var other = first with { };
+        var graph = new DeadlockGraph([], [first], []);
+        var cache = new ResolutionCache();
+        var source = new SqlSource("From file", "SELECT 1", "sample.sql");
+        cache.SelectSource(first, 0, source);
+        var worker = new GraphDetails(graph).Processes.Single();
+        Assert.That(cache.SelectedSource(worker.Process, 0), Is.EqualTo(source));
+        Assert.That(cache.SelectedSource(other, 0), Is.Null);
+        Assert.That(cache.SelectedSource(first, 1), Is.Null);
+        Assert.That(new ResolutionCache().SelectedSource(first, 0), Is.Null);
+    }
+
+    [Test]
+    public void RefreshPreservesManualSourcesAndExplicitResets()
+    {
+        var worker = new Participant("p", "51", null, null, null, []);
+        var graph = new DeadlockGraph([], [worker], []);
+        var cache = new ResolutionCache();
+        var paste = new SqlSource("Pasted SQL", "SELECT 2", "Local text");
+        cache.SelectSource(worker, 0, paste);
+        cache.SelectSource(worker, 1, SqlSource.Captured);
+        cache.Invalidate(graph, "local", [("db", "dbo", "P")]);
+        cache.Remember("local", "db", "dbo", "P", "SELECT 3");
+        Assert.That(cache.SelectedSource(worker, 0), Is.SameAs(paste));
+        Assert.That(cache.SelectedSource(worker, 1), Is.SameAs(SqlSource.Captured));
+        Assert.That(cache.SelectedSource(worker, 1)!.Definition, Is.Null);
+    }
+
+    [Test]
     public void ResourceNumbersAreLocalToEachCaptureAndServer()
     {
         var first = new DeadlockGraph([], [], []);

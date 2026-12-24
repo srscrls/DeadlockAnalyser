@@ -7,7 +7,7 @@ namespace DeadlockAnalyser;
 
 internal static class SqlSourceRenderer
 {
-    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, SqlHighlights highlights, LockEntry[] requests, int? focus = null)
+    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, SqlHighlights highlights, LockEntry[] requests, int? focus = null, bool preview = false)
     {
         SourceText.Document.Blocks.Clear();
         var paragraph = new Paragraph { Margin = new Thickness(0) };
@@ -57,7 +57,7 @@ internal static class SqlSourceRenderer
                 run.Background = LockColors.Requested;
                 run.Foreground = LockColors.RequestedText;
             }
-            else if (statement && sql.Confirmed)
+            else if (statement && (sql.Confirmed || preview && sql.Match == StatementMatch.Partial))
                 run.Background = LockColors.Frame;
 
             if (hits.Length > 0)

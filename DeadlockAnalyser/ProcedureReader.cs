@@ -12,7 +12,7 @@ public static class ProcedureReader
 
     internal static (string Database, string Schema, string Name) Address(DeadlockAnalyser.Core.ProcessDetails worker, DeadlockAnalyser.Core.Frame frame)
     {
-        var parts = frame.Procedure!.Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
+        var parts = (frame.Procedure ?? "").Split('.').Select(p => p.Trim('[',']','"')).Reverse().ToArray();
         var db = parts.ElementAtOrDefault(2);
         if (db == null || Guid.TryParse(db, out _)) db = worker.Process.Attributes.GetValueOrDefault("currentdbname");
         return (db ?? "", parts.ElementAtOrDefault(1) ?? "dbo", parts[0]);

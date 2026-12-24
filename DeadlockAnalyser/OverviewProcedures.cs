@@ -15,23 +15,21 @@ public partial class LockOverview
         operations.Clear();
         UpdateBadges();
         ProcedureStatus.Text = "";
-        LoadProcedures.IsEnabled = true;
     }
 
-    private void ReloadProcedures(object sender, RoutedEventArgs e) => StartProcedures(retry: true);
+    internal void RefreshStatements() => StartProcedures(cachedOnly: true);
 
-    private async void StartProcedures(bool cachedOnly = false, bool retry = false)
+    private async void StartProcedures(bool cachedOnly = false)
     {
         StopProcedures();
         if (graph == null) return;
         var server = KeyServer.Text.Trim();
-        var rows = LockRow.Build(graph).Where(r => r.Worker.Process.Frames.Length > 0).ToArray();
+        var rows = LockRow.Build(graph);
         if (rows.Length == 0) return;
         using var operation = new CancellationTokenSource();
         procedureLookup = operation;
         UpdateRefreshButton();
         var token = operation.Token;
-        LoadProcedures.IsEnabled = false;
         ProcedureStatus.Text = "Reading procedure definitions…";
         using var limit = new SemaphoreSlim(3);
         var reads = new Dictionary<(string, string, string), Task<string>>();
@@ -48,16 +46,22 @@ public partial class LockOverview
         async Task<bool> Inspect(LockRow row)
         {
             var worker = row.Worker;
-            var frames = worker.Process.Frames;
+            var frames = FrameSources.Frames(worker);
             var definitions = new string?[frames.Length];
             bool complete = true;
             for (int i = 0; i < frames.Length; i++)
             {
+                if (Cache.SelectedSource(worker.Process, i) is { } manual)
+                {
+                    definitions[i] = manual.Definition;
+                    if (ProcedureReader.Named(frames[i]) && manual.Definition == null) complete = false;
+                    continue;
+                }
                 if (!ProcedureReader.Named(frames[i])) continue;
                 var (db, schema, name) = ProcedureReader.Address(worker, frames[i]);
                 try
                 {
-                    var text = retry ? null : Cache.Definition(server, db, schema, name);
+                    var text = Cache.Definition(server, db, schema, name);
                     if (text == null)
                     {
                         if (cachedOnly) { complete = false; continue; }
@@ -101,7 +105,6 @@ public partial class LockOverview
             {
                 procedureLookup = null;
                 UpdateRefreshButton();
-                LoadProcedures.IsEnabled = !complete;
             }
         }
     }

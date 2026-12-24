@@ -7,6 +7,18 @@ public sealed class ResolutionCache
         new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string, string, string, string), string> definitions = [];
 
+    // Each parsed participant belongs to one report. SPIDs and XML process IDs can repeat across imports.
+    private readonly Dictionary<Participant, Dictionary<int, SqlSource>> choices = new(ReferenceEqualityComparer.Instance);
+
+    public SqlSource? SelectedSource(Participant participant, int frame) =>
+        choices.TryGetValue(participant, out var frames) ? frames.GetValueOrDefault(frame) : null;
+
+    public void SelectSource(Participant participant, int frame, SqlSource source)
+    {
+        if (!choices.TryGetValue(participant, out var frames)) choices[participant] = frames = [];
+        frames[frame] = source;
+    }
+
     private Dictionary<int, string> Values(DeadlockGraph graph, string server)
     {
         if (!keys.TryGetValue(graph, out var servers)) keys[graph] = servers = [];

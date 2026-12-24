@@ -17,6 +17,7 @@ public partial class WalkthroughWindow : Window
     private readonly Dictionary<ProcessDetails, Task<StackInspection>> inspections = [];
     private int position;
     private int revision;
+    internal bool SourceChanged { get; private set; }
 
     internal WalkthroughWindow(GraphDetails graph, CycleList cycles, int selected,
         IReadOnlyDictionary<int, string> keys, string server, ResolutionCache cache, DeadlockGraph? capture)
@@ -34,6 +35,8 @@ public partial class WalkthroughWindow : Window
             First.Highlights.Focus(entry);
             Second.Highlights.Focus(entry);
         }
+        First.LoadSql.Click += (_, _) => LoadSource(First);
+        Second.LoadSql.Click += (_, _) => LoadSource(Second);
         First.ResourceHovered += FocusResource;
         Second.ResourceHovered += FocusResource;
         First.Cards.Margin = new Thickness(0, 0, 64, 0);
@@ -83,17 +86,20 @@ public partial class WalkthroughWindow : Window
     {
         if (inspections.TryGetValue(row.Worker, out var result)) return result;
         var process = row.Worker.Process;
-        var frames = process.Frames;
-        if (!string.IsNullOrWhiteSpace(process.InputBuffer))
-            frames = [.. frames, new DeadlockAnalyser.Core.Frame(null, null, process.InputBuffer)];
-        var definitions = frames.Select(f =>
-        {
-            if (!ProcedureReader.Named(f)) return null;
-            var (db, schema, name) = ProcedureReader.Address(row.Worker, f);
-            return cache.Definition(server, db, schema, name);
-        }).ToArray();
+        var frames = FrameSources.Frames(row.Worker);
+        var definitions = FrameSources.Resolve(cache, row.Worker, server).Select(s => s.Definition).ToArray();
         var locks = row.Held.Concat(row.Requested).ToArray();
         return inspections[row.Worker] = Task.Run(() => new StackInspection(frames, definitions, locks, process.InputBuffer));
+    }
+
+    private void LoadSource(WalkthroughPane pane)
+    {
+        var pair = sequence.Pair(position);
+        var row = rows[pane == First ? pair.Left : pair.Right];
+        if (!FrameSources.Choose(this, cache, row, server, pane.Frames.SelectedIndex)) return;
+        SourceChanged = true;
+        inspections.Remove(row.Worker);
+        Move(position, preserveFrames: true);
     }
 
     private void Restart(object sender, RoutedEventArgs e) => Move(0);
@@ -101,7 +107,7 @@ public partial class WalkthroughWindow : Window
     private void Forward(object sender, RoutedEventArgs e) => Move((position + 1) % sequence.Count);
     private void Complete(object sender, RoutedEventArgs e) => Move(sequence.Outcome);
 
-    private async void Move(int index)
+    private async void Move(int index, bool preserveFrames = false)
     {
         int request = ++revision;
         position = index;
@@ -133,8 +139,11 @@ public partial class WalkthroughWindow : Window
         void ShowPane(WalkthroughPane pane, int i, StackInspection stack)
         {
             pane.Visibility = Visibility.Visible;
+            int previous = pane.Frames.SelectedIndex;
+            pane.Sources = FrameSources.Resolve(cache, rows[i].Worker, server);
             pane.Display(rows[i], stack, sequence.Owner(i, index), sequence.Wait(i, index),
                 sequence.IsVictim(i, index), rows[sequence.Blocker(i)].Session);
+            if (preserveFrames) pane.Frames.SelectedIndex = previous;
         }
         ShowPane(First, left, stacks[0]);
         ShowPane(Second, right, stacks[1]);

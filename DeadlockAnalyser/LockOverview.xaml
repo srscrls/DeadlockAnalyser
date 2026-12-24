@@ -154,8 +154,6 @@
                 <TextBox x:Name="KeyServer" Width="165" Padding="5,3" Margin="7,0"/>
                 <Button x:Name="RefreshResources" Click="RefreshSelected" Content="Refresh" Padding="10,3" Margin="0,0,8,0"
                         ToolTip="Clear and reload this deadlock’s key values and procedure definitions from the displayed server."/>
-                <Button x:Name="LoadProcedures" Click="ReloadProcedures" Content="Load procedures" Padding="10,3" Margin="0,0,8,0"
-                        ToolTip="Read current definitions for this graph using Windows authentication on the server shown."/>
                 <TextBlock x:Name="ProcedureStatus" VerticalAlignment="Center" Foreground="#395469" Margin="0,0,10,0"/>
                 <Button x:Name="ResolveKeys" Click="LookupKeys" Content="Resolve keys" Padding="10,3"
                         ToolTip="Read key columns only. May scan each eligible clustered index on the original server."/>

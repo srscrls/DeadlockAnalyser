@@ -17,6 +17,7 @@ public partial class WalkthroughPane : UserControl
     private static readonly Brush VictimInk = new SolidColorBrush(Color.FromRgb(174, 32, 61));
     private static readonly Brush VictimFill = new SolidColorBrush(Color.FromRgb(255, 240, 243));
     private static readonly Brush PanelBorder = new SolidColorBrush(Color.FromRgb(209, 223, 232));
+    internal SqlSource[] Sources { get; set; } = [];
     private StackInspection stack = null!;
     private LockEntry? owner;
     private LockEntry? wait;
@@ -56,7 +57,7 @@ public partial class WalkthroughPane : UserControl
         {
             stack = inspection;
             Frames.ItemsSource = stack.Sources.Select((s,i) =>
-                $"Frame {i+1} · {LockRow.ShortName(row.Worker.Process.Frames.ElementAtOrDefault(i)?.Procedure ?? "Input buffer")}").ToArray();
+                $"Frame {i+1} · {FrameSources.Name(row.Worker, i)}").ToArray();
         }
         var target = wait ?? owner;
         Frames.SelectedIndex = target != null && stack.Matches.TryGetValue(target, out var match) ? match.FrameIndex : 0;
@@ -112,6 +113,7 @@ public partial class WalkthroughPane : UserControl
     {
         int index = Frames.SelectedIndex;
         var source = stack.Sources[index];
+        FrameSources.Show(SourceBar, Sources[index], source);
         Frames.ToolTip = source.Status;
         bool Mapped(LockEntry? entry) => entry != null && stack.Matches.TryGetValue(entry, out var m) && m.FrameIndex == index;
         var acquisitions = source.Acquisitions.Where(a => a.Entry == owner).ToArray();
