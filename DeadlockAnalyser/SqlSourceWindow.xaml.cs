@@ -27,7 +27,7 @@ public partial class SqlSourceWindow : Window
         Server.Text = server;
         Database.Text = address.Database;
         Schema.Text = address.Schema;
-        Procedure.Text = ProcedureReader.Named(frame) ? address.Name : "";
+        ObjectName.Text = ProcedureReader.Named(frame) ? address.Name : "";
         FileNameBox.Text = "Choose a .sql or .txt file";
         if (current.Kind == "From file")
         {
@@ -40,7 +40,7 @@ public partial class SqlSourceWindow : Window
             PasteBox.Text = current.Definition ?? "";
             Tabs.SelectedIndex = 2;
         }
-        foreach (var field in new[] { Server, Database, Schema, Procedure })
+        foreach (var field in new[] { Server, Database, Schema, ObjectName })
             field.TextChanged += (_, _) => { drafts[0] = null; if (Tabs.SelectedIndex == 0) Refresh(); };
         Tabs.SelectionChanged += (_, e) => { if (e.OriginalSource == Tabs) Refresh(); };
         PasteBox.TextChanged += (_, _) => { if (Tabs.SelectedIndex == 2) Refresh(); };
@@ -73,7 +73,7 @@ public partial class SqlSourceWindow : Window
 
     private void Fetch(object sender, RoutedEventArgs e)
     {
-        var (server, db, schema, name) = (Server.Text.Trim(), Database.Text.Trim(), Schema.Text.Trim(), Procedure.Text.Trim());
+        var (server, db, schema, name) = (Server.Text.Trim(), Database.Text.Trim(), Schema.Text.Trim(), ObjectName.Text.Trim());
         _ = ValidateAsync(0, async token => new SqlSource("SQL Server",
             await ProcedureReader.ReadAsync(server, db, schema, name, token), $"{server} / {db}.{schema}.{name}"));
     }

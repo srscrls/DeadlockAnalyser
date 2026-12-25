@@ -131,9 +131,34 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         if (errors.Count == 0 && active != null && match != StatementMatch.Unverified &&
             (definition != null || visitor.Statements.Count == 1))
             acquisitions.AddRange(ActiveKeyLocks(active, locks).Select(a => a with { Line = firstLine - 1 + a.Line }));
+        var trigger = visitor.Statements.OfType<TriggerStatementBody>().FirstOrDefault(t =>
+            t.StatementList is { } body && start >= body.StartOffset && start < body.StartOffset + body.FragmentLength);
+        var target = active switch
+        {
+            UpdateStatement u => u.UpdateSpecification.Target,
+            InsertStatement i => i.InsertSpecification.Target,
+            DeleteStatement d => d.DeleteSpecification.Target,
+            _ => null
+        };
         return new(text, start, end, status, hits, match)
         {
             FirstLine = firstLine,
+            ObjectKind = visitor.Statements.FirstOrDefault(s => s.StartOffset <= start &&
+                start < s.StartOffset + s.FragmentLength && s is TriggerStatementBody or ProcedureStatementBody
+                    or FunctionStatementBody or ViewStatementBody) switch
+            {
+                TriggerStatementBody => "Trigger",
+                ProcedureStatementBody => "Procedure",
+                FunctionStatementBody => "Function",
+                ViewStatementBody => "View",
+                _ => "SQL"
+            },
+            TriggerTable = trigger?.TriggerObject?.Name?.Identifiers.Select(id => id.Value).ToArray(),
+            TriggerName = trigger?.Name?.Identifiers.Select(id => id.Value).ToArray(),
+            TriggerEvents = trigger?.TriggerActions.Select(a => a.TriggerActionType.ToString().ToUpperInvariant()).ToArray() ?? [],
+            WriteTarget = target is NamedTableReference written && errors.Count == 0 &&
+                match is StatementMatch.Exact or StatementMatch.Partial
+                ? written.SchemaObject.Identifiers.Select(id => id.Value).ToArray() : null,
             Operation = active switch
             {
                 UpdateStatement => "UPDATE", DeleteStatement => "DELETE", InsertStatement => "INSERT",
@@ -153,6 +178,25 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
 
     internal IReadOnlyList<LockAcquisition> Candidates { get; init; } = [];
     public IReadOnlyList<SqlScope> Scopes { get; init; } = [];
+    private string[]? TriggerTable { get; init; }
+    private string[]? TriggerName { get; init; }
+    private string[] TriggerEvents { get; init; } = [];
+    private string[]? WriteTarget { get; init; }
+    public string ObjectKind { get; init; } = "SQL";
+    public bool IsTrigger => TriggerTable != null;
+
+    internal bool Invokes(SqlInspection child, string? callee)
+    {
+        if (callee == null || !child.CanTraceCaller) return false;
+        if (CalledProcedure != null) return Matches(CalledProcedure, callee);
+        // Trigger calls have no EXEC. Verify the actual trigger, firing table and DML event.
+        return child.TriggerName != null && Matches(child.TriggerName, callee) &&
+            child.TriggerTable != null && WriteTarget != null &&
+            WriteTarget.Reverse().Zip(child.TriggerTable.Reverse()).All(p =>
+                string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase)) &&
+            Operation != null && child.TriggerEvents.Contains(Operation);
+    }
+
     internal string[]? CalledProcedure { get; init; }
     internal bool CanTraceCaller { get; init; }
 

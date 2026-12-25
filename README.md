@@ -6,6 +6,10 @@ For a two-process deadlock without exchange resources, Overview uses **Deadlock 
 
 The report is a snapshot. The walkthrough presents ownership before waits and reconstructs a possible sequence. Green marks likely acquisitions, amber marks requests and purple brackets show transaction or trigger scope. Each pane has its own frame picker. Missing SQL matches are left unhighlighted. The walkthrough uses cached definitions and keys. Underlined resource links query current data, which may differ from the original records.
 
+When the acquisition and wait map to different frames, **Both statements** shows the likely acquisition above the waiting statement with their original line numbers. Clear it or select a frame to inspect the full SQL. **Load SQL** applies to the selected frame. To trace an earlier write through a trigger, load both definitions. The analyser checks the trigger name, table and firing action against the calling statement. The report alone does not prove when a held lock was acquired.
+
+Browse [all deadlock simulations](examples/README.md). See [the procedure and trigger demo](examples/SplitTriggerDeadlock.sql) for an isolated example with an earlier procedure UPDATE and a trigger SELECT.
+
 ## Import from SQL Server
 
 Open the solution with the .NET 10 SDK on Windows. Choose **SQL Server** for an on-demand, read-only import of xml_deadlock_report events from the running system_health session.
@@ -25,7 +29,7 @@ Select a worker in **Processes**, then choose **Inspect SQL and locks**. Each ex
 
 Choose a frame and select **Load SQL** in either the inspector or a walkthrough pane.
 
-- **SQL Server** uses Windows authentication and a parameterized metadata query. Confirm the server, database, schema and procedure or trigger, then select **Load definition**.
+- **SQL Server** uses Windows authentication and a parameterized metadata query. Confirm the server, database, schema and database object (T-SQL stored procedure, function, trigger or view), then select **Load definition**.
 - **From file** reads a local .sql or .txt file and previews the contents.
 - **Paste SQL** accepts a definition or SQL batch. Use **Preview match** to see the highlighted statement.
 

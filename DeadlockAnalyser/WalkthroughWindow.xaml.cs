@@ -15,6 +15,7 @@ public partial class WalkthroughWindow : Window
     private LockRow[] rows = [];
     private WalkthroughSequence sequence = null!;
     private readonly Dictionary<ProcessDetails, Task<StackInspection>> inspections = [];
+    private readonly CancellationTokenSource lifetime = new();
     private int position;
     private int revision;
     internal bool SourceChanged { get; private set; }
@@ -56,7 +57,7 @@ public partial class WalkthroughWindow : Window
         }
         Cycles.ItemsSource = cycles.Paths.Select((p,i) => $"Cycle {i+1} · {p.Length} workers");
         Loaded += (_, _) => Cycles.SelectedIndex = selected;
-        Closed += (_, _) => revision++;
+        Closed += (_, _) => { revision++; lifetime.Cancel(); lifetime.Dispose(); };
     }
 
     private void ChangeCycle(object sender, SelectionChangedEventArgs e)
@@ -87,9 +88,27 @@ public partial class WalkthroughWindow : Window
         if (inspections.TryGetValue(row.Worker, out var result)) return result;
         var process = row.Worker.Process;
         var frames = FrameSources.Frames(row.Worker);
-        var definitions = FrameSources.Resolve(cache, row.Worker, server).Select(s => s.Definition).ToArray();
+        var sources = FrameSources.Resolve(cache, row.Worker, server);
+        var definitions = sources.Select(s => s.Definition).ToArray();
         var locks = row.Held.Concat(row.Requested).ToArray();
-        return inspections[row.Worker] = Task.Run(() => new StackInspection(frames, definitions, locks, process.InputBuffer));
+        var (db, schema, name) = ProcedureReader.Address(row.Worker, frames[0]);
+        var token = lifetime.Token;
+        return inspections[row.Worker] = Task.Run(async () =>
+        {
+            var stack = new StackInspection(frames, definitions, locks, process.InputBuffer);
+            if (sources[0].Kind != "SQL Server" || sources[0].Detail != $"{server} / {db}.{schema}.{name}" ||
+                !locks.Any(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e))) return stack;
+            try
+            {
+                var dependencies = await ProcedureReader.DependenciesAsync(server, db, schema, name, token);
+                SqlDependency.Apply(stack, locks, dependencies);
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or OperationCanceledException)
+            {
+                stack.Sources[0] = stack.Sources[0] with { Status = stack.Sources[0].Status + " Dependency metadata unavailable." };
+            }
+            return stack;
+        });
     }
 
     private void LoadSource(WalkthroughPane pane)

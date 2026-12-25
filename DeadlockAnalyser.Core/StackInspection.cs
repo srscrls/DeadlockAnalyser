@@ -4,6 +4,7 @@ namespace DeadlockAnalyser.Core;
 
 public sealed class StackInspection
 {
+    public Dictionary<LockEntry, SqlInspection> Dependencies { get; } = [];
     public SqlInspection[] Sources { get; }
     public Dictionary<LockEntry, StatementLock> Matches { get; } = [];
 
@@ -33,9 +34,7 @@ public sealed class StackInspection
             Match = StatementMatch.Partial, CanTraceCaller = false
         };
         int depth = 1;
-        while (depth < frames.Length && Sources[depth-1].CanTraceCaller &&
-            Sources[depth].CalledProcedure is { } called &&
-            frames[depth-1].Procedure is { } callee && SqlInspection.Matches(called, callee))
+        while (depth < frames.Length && Sources[depth].Invokes(Sources[depth-1], frames[depth-1].Procedure))
             depth++;
 
         // Count all candidates before choosing one, including duplicate writes within a single frame.

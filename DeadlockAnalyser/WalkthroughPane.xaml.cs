@@ -22,6 +22,7 @@ public partial class WalkthroughPane : UserControl
     private LockEntry? owner;
     private LockEntry? wait;
     private bool updating;
+    private ProcessDetails worker = null!;
 
     internal SqlHighlights Highlights { get; } = new();
     internal event Action<LockEntry?>? ResourceHovered;
@@ -38,6 +39,7 @@ public partial class WalkthroughPane : UserControl
     internal void Display(LockRow row, StackInspection inspection, LockEntry? owner,
         LockEntry? wait, bool victim, string blocker)
     {
+        worker = row.Worker;
         this.owner = owner;
         this.wait = wait;
         WorkerPanel.Background = victim ? VictimFill : Brushes.White;
@@ -62,6 +64,7 @@ public partial class WalkthroughPane : UserControl
         var target = wait ?? owner;
         Frames.SelectedIndex = target != null && stack.Matches.TryGetValue(target, out var match) ? match.FrameIndex : 0;
         updating = false;
+        Both.IsChecked = true;
         Render();
         Card(Owned, owner, "No lock acquired yet");
         Card(Waiting, wait, "No request yet");
@@ -106,15 +109,122 @@ public partial class WalkthroughPane : UserControl
 
     private void ChangeFrame(object sender, SelectionChangedEventArgs e)
     {
-        if (!updating && Frames.SelectedIndex >= 0) Render();
+        if (updating || Frames.SelectedIndex < 0) return;
+        Both.IsChecked = false;
+        Render();
+    }
+
+    private void ToggleBoth(object sender, RoutedEventArgs e) => Render();
+
+    // Preserve procedure line numbers and only highlight references inside the excerpt.
+    private static SqlInspection StatementOnly(SqlInspection sql, int start, int end)
+    {
+        return sql with
+        {
+            Text = sql.Text[start..end],
+            FirstLine = sql.FirstLine + sql.Text.AsSpan(0, start).Count('\n'),
+            Start = sql.Start < 0 ? -1 : 0,
+            End = sql.End < 0 ? -1 : end - start,
+            Hits = sql.Hits.Where(h => h.Offset >= start && h.Offset + h.Length <= end)
+                .Select(h => h with { Offset = h.Offset - start }).ToArray(),
+            Acquisitions = sql.Acquisitions.Select(a => a with { Start = a.Start - start, End = a.End - start }).ToArray(),
+            Scopes = []
+        };
     }
 
     private void Render()
     {
         int index = Frames.SelectedIndex;
+        SourceBar.Visibility = Visibility.Visible;
+        FrameSources.Show(SourceBar, Sources[index], stack.Sources[index]);
+        Frames.ToolTip = stack.Sources[index].Status;
+        Highlights.Clear();
+        Source.Children.Clear();
+        Both.Content = "Both statements";
+        if (wait != null && index == 0 && stack.Dependencies.TryGetValue(wait, out var dependency))
+        {
+            Both.Content = "Show dependency";
+            Both.Visibility = Visibility.Visible;
+            if (Both.IsChecked == true)
+            {
+                SourceBar.Visibility = Visibility.Collapsed;
+                var grid = new Grid();
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+                grid.Children.Add(Editor(index, false));
+                var panel = StatementPanel(index, wait, dependency);
+                Grid.SetRow(panel, 1);
+                grid.Children.Add(panel);
+                Source.Children.Add(grid);
+                return;
+            }
+        }
+        else if (owner != null && wait != null && stack.Matches.TryGetValue(owner, out var held) &&
+            stack.Matches.TryGetValue(wait, out var requested) && held.FrameIndex != requested.FrameIndex)
+        {
+            Both.Visibility = Visibility.Visible;
+            if (Both.IsChecked == true)
+            {
+                SourceBar.Visibility = Visibility.Collapsed;
+                var pair = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 1 };
+                pair.Children.Add(StatementPanel(held.FrameIndex, owner));
+                pair.Children.Add(StatementPanel(requested.FrameIndex, wait));
+                Source.Children.Add(pair);
+                return;
+            }
+        }
+        else Both.Visibility = Visibility.Collapsed;
+        Source.Children.Add(Editor(index, false));
+    }
+
+    private DockPanel StatementPanel(int index, LockEntry entry, SqlInspection? dependency = null)
+    {
+        var panel = new DockPanel();
         var source = stack.Sources[index];
-        FrameSources.Show(SourceBar, Sources[index], source);
-        Frames.ToolTip = source.Status;
+        var ink = entry.Pending ? LockColors.RequestedText : LockColors.HeldText;
+        var fill = entry.Pending ? LockColors.Requested : LockColors.Held;
+        string fullName = dependency?.Status ?? FrameSources.Name(worker, index);
+        string name = dependency != null ? dependency.Status : string.Join(".", fullName.Split('.').TakeLast(2));
+        var heading = new DockPanel
+        {
+            Background = fill, Margin = new Thickness(0, 1, 0, 3),
+            ToolTip = $"{fullName}\n{Sources[index].Kind} · {Sources[index].Detail}\n{source.Status}"
+        };
+        heading.Children.Add(new Border
+        {
+            Background = ink, Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(0, 0, 9, 0),
+            CornerRadius = new CornerRadius(4),
+            Child = new TextBlock
+            {
+                Text = dependency?.ObjectKind.ToUpperInvariant() ?? $"FRAME {index+1}   {source.ObjectKind.ToUpperInvariant()}",
+                Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13
+            }
+        });
+        var role = new TextBlock
+        {
+            Text = dependency != null ? entry.Reference + " · " + entry.Mode : entry.Pending ? "Waiting" : "Likely acquisition",
+            Foreground = ink, Margin = new Thickness(8,0,8,0), FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(role, Dock.Right);
+        heading.Children.Add(role);
+        heading.Children.Add(new TextBlock
+        {
+            Text = name, FontWeight = FontWeights.Bold, Foreground = ink, FontSize = 16,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+        });
+        DockPanel.SetDock(heading, Dock.Top);
+        panel.Children.Add(heading);
+        panel.Children.Add(dependency == null ? Editor(index, true) :
+            RenderEditor(StatementOnly(dependency, dependency.Start, dependency.End), [entry],
+                dependency.Hits[0].Offset - dependency.Start, true));
+        return panel;
+    }
+
+    private DockPanel Editor(int index, bool excerpt)
+    {
+        var source = stack.Sources[index];
+
         bool Mapped(LockEntry? entry) => entry != null && stack.Matches.TryGetValue(entry, out var m) && m.FrameIndex == index;
         var acquisitions = source.Acquisitions.Where(a => a.Entry == owner).ToArray();
         var requests = new[] { owner, wait }.OfType<LockEntry>().Where(e => e.Pending && Mapped(e)).ToArray();
@@ -126,6 +236,17 @@ public partial class WalkthroughPane : UserControl
             Start = requested ? source.Start : -1, End = requested ? source.End : -1
         };
         int focus = requested ? sql.Start : acquisitions.FirstOrDefault()?.Start ?? -1;
+        if (excerpt && focus >= 0)
+        {
+            sql = StatementOnly(sql, focus, requested ? sql.End : acquisitions[0].End);
+            focus = 0;
+        }
+        return RenderEditor(sql, requests, focus, excerpt);
+    }
+
+    private DockPanel RenderEditor(SqlInspection sql, LockEntry[] requests, int focus, bool excerpt)
+    {
+        bool requested = requests.Length > 0;
         int line = focus < 0 ? -1 : sql.Text.AsSpan(0, focus).Count('\n');
         var editor = new RichTextBox
         {
@@ -133,12 +254,28 @@ public partial class WalkthroughPane : UserControl
             FontFamily = new FontFamily("Consolas"), FontSize = 14, BorderThickness = new Thickness(0),
             Padding = new Thickness(4)
         };
-        editor.Document.LineHeight = 21;
-        Highlights.Clear();
+        editor.Document.LineHeight = excerpt ? 18 : 21;
         var starts = SqlSourceRenderer.Render(sql, editor, Highlights, requests, focus);
-        Source.Children.Clear();
-        Source.Children.Add(new SqlLineNumbers(editor, starts, sql, line,
+        if (!excerpt && requested && requests.Any(stack.Dependencies.ContainsKey))
+        {
+            // Keep the earlier acquisition in view when both statements fit.
+            editor.Loaded += (_, _) =>
+            {
+                editor.UpdateLayout();
+                int first = sql.Acquisitions.FirstOrDefault()?.Start ?? focus;
+                int top = sql.Text.AsSpan(0, first).Count('\n');
+                int bottom = sql.Text.AsSpan(0, sql.End).Count('\n');
+                double height = editor.Document.LineHeight;
+                int visible = (int)(editor.ViewportHeight / height);
+                int start = bottom - top + 1 <= visible ? top : line;
+                editor.ScrollToVerticalOffset(Math.Max(0, start - 1) * height);
+            };
+        }
+        if (excerpt && focus == 0) editor.Loaded += (_, _) => editor.ScrollToHome();
+        var panel = new DockPanel();
+        panel.Children.Add(new SqlLineNumbers(editor, starts, sql, line,
             requested ? LockColors.RequestedText : LockColors.HeldText));
-        Source.Children.Add(editor);
+        panel.Children.Add(editor);
+        return panel;
     }
 }
