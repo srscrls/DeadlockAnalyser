@@ -5,12 +5,13 @@ public static class LockExplanation
     // SQL Server common lock compatibility matrix. Unknown pairs supply no blocking evidence.
     private static bool Conflicts(string requested, string? held) => requested switch
     {
+        "RangeS-S" => held == "X",
         "IS" => held == "X",
         "S" => held is "IX" or "SIX" or "X",
         "U" => held is "U" or "IX" or "SIX" or "X",
         "IX" => held is "S" or "U" or "SIX" or "X",
         "SIX" => held is "S" or "U" or "IX" or "SIX" or "X",
-        "X" => held is "IS" or "S" or "U" or "IX" or "SIX" or "X",
+        "X" => held is "RangeS-S" or "IS" or "S" or "U" or "IX" or "SIX" or "X",
         _ => false
     };
 
@@ -40,6 +41,7 @@ public static class LockExplanation
     public static string ModeLabel(string? mode) => mode switch
     {
         "X" => "X · Exclusive",
+        "RangeS-S" => "RangeS-S · Shared range",
         "S" => "S · Shared",
         "U" => "U · Update",
         "IX" => "IX · Intent exclusive",
@@ -62,6 +64,7 @@ public static class LockExplanation
 
     internal static string Protection(string mode) => mode switch
     {
+        "RangeS-S" => "The range lock protects the key and its surrounding range from conflicting writes.",
         "S" => "A shared lock protects the read from conflicting writes.",
         "X" => "Exclusive locks protect uncommitted changes until commit or rollback.",
         "U" => "An update lock reserves a candidate for modification.",

@@ -86,7 +86,11 @@ public partial class WalkthroughPane : UserControl
         var title = $"{role}   ·   {entry.Reference}   ·   {entry.Location}";
         bool clickable = entry.HasPage || entry.KeyValue != null;
         var detail = entry.DisplayName;
-        if (entry.KeyValue != null) title += "   ·   " + entry.KeyValue;
+        if (entry.KeyValue != null)
+        {
+            title = $"{role}   ·   {entry.Reference}   ·   {entry.KeyValue}   ·   {entry.Resource.Resource.IndexName}";
+            detail = $"{entry.DisplayName}   ·   {entry.Resource.Resource.Id}";
+        }
         if (stack.Matches.TryGetValue(entry, out var match))
         {
             var source = stack.Sources[match.FrameIndex];
@@ -101,7 +105,7 @@ public partial class WalkthroughPane : UserControl
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
             Content = new
             {
-                entry.Mode, Title = title, Detail = detail, Tooltip = title + "\n" + detail,
+                entry.Mode, Title = title, Detail = detail, Tooltip = title + "\n" + detail + "\n" + entry.Location,
                 Entry = entry, Link = clickable ? Visibility.Visible : Visibility.Collapsed,
                 Plain = clickable ? Visibility.Collapsed : Visibility.Visible
             }

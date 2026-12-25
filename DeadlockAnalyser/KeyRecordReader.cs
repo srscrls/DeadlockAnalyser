@@ -8,21 +8,24 @@ namespace DeadlockAnalyser;
 public static class KeyRecordReader
 {
     // %%lockres%% is undocumented and can require a scan. Restrict it to small,
-    // non-partitioned unique clustered rowstore indexes on the original database.
+    // rowstore indexes on a table with a unique clustered row locator.
+    // Read both sets of key columns because sys.index_columns can omit implicit locators.
     private const string Verify = """
-        SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows
+        SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows,
+               QUOTENAME(i.name), ic.index_id, i.index_id, i.has_filter, i.filter_definition
         FROM sys.partitions p
         JOIN sys.tables t ON t.object_id=p.object_id
         JOIN sys.schemas s ON s.schema_id=t.schema_id
         JOIN sys.indexes i ON i.object_id=p.object_id AND i.index_id=p.index_id
-        JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
+        JOIN sys.indexes ci ON ci.object_id=t.object_id AND ci.type=1 AND ci.is_unique=1 AND ci.is_disabled=0
+        JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id IN (i.index_id, ci.index_id)
         JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
         WHERE DB_ID()=@db AND p.hobt_id=@hobt AND s.name=@schema AND t.name=@table
-          AND i.name=@index AND i.type=1 AND i.is_unique=1 AND i.is_disabled=0
+          AND i.name=@index AND i.type IN (1,2) AND i.is_disabled=0 AND i.is_hypothetical=0
           AND ic.key_ordinal>0 AND (@object IS NULL OR p.object_id=@object)
           AND NOT EXISTS (SELECT 1 FROM sys.partitions p2 WHERE p2.object_id=p.object_id
-                          AND p2.index_id=p.index_id AND p2.partition_number<>p.partition_number)
-        ORDER BY ic.key_ordinal
+                          AND p2.index_id IN (i.index_id, ci.index_id) AND p2.partition_number<>1)
+        ORDER BY CASE WHEN ic.index_id=i.index_id THEN 0 ELSE 1 END, ic.key_ordinal
         """;
 
 
@@ -46,27 +49,48 @@ public static class KeyRecordReader
         cmd.Parameters.Add("@table", SqlDbType.NVarChar, 4000).Value = target.Table;
         cmd.Parameters.Add("@index", SqlDbType.NVarChar, 4000).Value = target.Resource.IndexName;
         var keys = new List<string>();
-        string? table = null;
+        string? table = null, index = null;
+        string? filter = null;
+        bool hasAccessKey = false, hasLocator = false;
         await using (var catalog = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false))
         {
             while (await catalog.ReadAsync(token).ConfigureAwait(false))
             {
                 if (catalog.GetInt64(3) > 100_000)
                     return (null, "Lookup skipped. The index exceeds the 100,000 estimated row scan limit.", []);
+                if (table == null && catalog.GetBoolean(7))
+                {
+                    filter = IndexFilter.Predicate(catalog.IsDBNull(8) ? null : catalog.GetString(8));
+                    if (filter == null)
+                        return (null, "Filtered index lookup skipped. The filter definition is unavailable or unsupported.", []);
+                }
                 table = $"{catalog.GetString(0)}.{catalog.GetString(1)}";
-                keys.Add(catalog.GetString(2));
+                index = catalog.GetString(4);
+                int columnIndex = catalog.GetInt32(5);
+                hasAccessKey |= columnIndex == catalog.GetInt32(6);
+                hasLocator |= columnIndex == 1;
+                // A clustered key column can already be part of the nonclustered index.
+                string column = catalog.GetString(2);
+                if (!keys.Contains(column)) keys.Add(column);
             }
         }
-        if (table == null) return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Only single-partition unique clustered indexes are supported.", []);
+        if (table == null || index == null || !hasAccessKey || !hasLocator)
+            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a single-partition rowstore index and a unique clustered key.", []);
 
-        // Only server-quoted catalog names enter the SQL. No XML or captured SQL is interpolated.
+        // Use catalog-quoted names and the regenerated predicate, never captured SQL.
+        // A literal predicate lets the optimizer prove that the forced index covers the query.
+        string restriction = filter == null ? "" : $"({filter}) AND ";
+        // The same row has a different lock hash in each index. Force the captured
+        // index for both the initial key lookup and the on-demand full record.
         string projection = fullRow ? "*" : string.Join(", ", keys);
         cmd.Parameters.Clear();
         cmd.Parameters.Add("@hash", SqlDbType.VarChar, 14).Value = $"({hash})";
         cmd.CommandText = $"""
-            SELECT TOP (2) {projection} FROM {table} WITH (INDEX(1))
-            WHERE %%lockres%% = @hash
-            OPTION (MAXDOP 1)
+            SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, QUOTED_IDENTIFIER ON;
+            SET NUMERIC_ROUNDABORT OFF;
+            SELECT TOP (2) {projection} FROM {table} WITH (INDEX({index}))
+            WHERE {restriction}%%lockres%% = @hash
+            OPTION (MAXDOP 1{(filter == null ? "" : ", RECOMPILE")})
             """;
         await using var rows = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
         if (!await rows.ReadAsync(token).ConfigureAwait(false))
@@ -91,7 +115,7 @@ public static class KeyRecordReader
         if (await rows.ReadAsync(token).ConfigureAwait(false))
             return (null, "Multiple rows match the key hash. The record cannot be identified uniquely.", []);
         if (keys.Any(k => !keyFields.ContainsKey(k))) return (null, "The key columns have changed. Resolve keys again.", []);
-        return (string.Join(" · ", keys.Select(k => keyFields[k])), $"One current candidate · {table} · ({hash})\nIndex key: {string.Join(", ", keys)}\n" +
+        return (string.Join(" · ", keys.Select(k => keyFields[k])), $"One current candidate · {table} · {index} · ({hash})\nKey columns: {string.Join(", ", keys)}\n" +
             "A hash match cannot prove historical identity. Data may have changed.\n\n" +
             string.Join("\n", fields), columns);
     }

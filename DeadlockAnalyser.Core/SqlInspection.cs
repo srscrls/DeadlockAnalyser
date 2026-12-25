@@ -13,6 +13,21 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
         var parser = new TSql170Parser(true);
         var tree = parser.Parse(new StringReader(text), out var errors);
         var tokens = Significant(tree.ScriptTokenStream);
+        bool recovered = false;
+        // Deadlock frames may end partway through OPTION (MAXDOP ...).
+        // Parse the intact SELECT for table references without altering the captured text.
+        if (definition == null && errors.Count > 0 && tokens.FirstOrDefault()?.TokenType == TSqlTokenType.Select &&
+            tokens.LastOrDefault(t => t.TokenType == TSqlTokenType.Option) is { } option &&
+            !tokens.Any(t => t.Offset > option.Offset && t.TokenType == TSqlTokenType.Semicolon))
+        {
+            var prefix = parser.Parse(new StringReader(text[..option.Offset]), out var prefixErrors);
+            if (prefixErrors.Count == 0 && prefix is TSqlScript { Batches.Count: 1 } script &&
+                script.Batches[0].Statements is [SelectStatement])
+            {
+                tree = prefix;
+                recovered = true;
+            }
+        }
         int start = 0, end = text.Length;
         var visitor = new TableReferences();
         tree.Accept(visitor);
@@ -95,7 +110,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
                 if (resource.ObjectName == null || !Matches(table.Identifiers.Select(i => i.Value), resource.ObjectName)) continue;
                 hits.Add(new(entry, table.StartOffset, table.FragmentLength));
             }
-            if (errors.Count > 0 && resource.ObjectName != null)
+            if (!recovered && errors.Count > 0 && resource.ObjectName != null)
             {
                 // A truncated frame may have no syntax tree. Only consider names
                 // after table-introducing keywords, never arbitrary text.
@@ -110,27 +125,36 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
                     hits.Add(new(entry, tokens[i].Offset, tokens[last].Offset + tokens[last].Text.Length - tokens[i].Offset, true));
                 }
             }
-            if (resource.IndexName == null) continue;
-            for (int i = 2; i < tokens.Length; i++)
+            if (resource.IndexName == null || resource.ObjectName == null) continue;
+            foreach (var table in visitor.Named.Where(t =>
+                Matches(t.SchemaObject.Identifiers.Select(i => i.Value), resource.ObjectName)))
+            foreach (var hint in table.TableHints.OfType<IndexTableHint>().SelectMany(h => h.IndexValues))
             {
-                if (!Identifier(tokens[i]) || tokens[i-1].Text is not ("(" or "=") ||
-                    !tokens[i-2].Text.Equals("INDEX", StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(tokens[i].Text.Trim('[',']','"'), resource.IndexName, StringComparison.OrdinalIgnoreCase))
-                    hits.Add(new(entry, tokens[i].Offset, tokens[i].Text.Length));
+                if (string.Equals(hint.Value, resource.IndexName, StringComparison.OrdinalIgnoreCase))
+                    hits.Add(new(entry, hint.StartOffset, hint.FragmentLength));
             }
         }
-        if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
+        if (recovered)
+        {
+            status = "Captured SELECT with an incomplete OPTION clause.";
+            match = StatementMatch.Partial;
+        }
+        else if (errors.Count > 0) status += " Incomplete parse. Keyword-based matches are tentative.";
         var operation = tokens.FirstOrDefault(t => t.Offset >= start && t.Offset < end &&
             t.Text.ToUpperInvariant() is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "SELECT");
         var active = visitor.Statements.FirstOrDefault(s => s.StartOffset == (definition == null ? tokens.FirstOrDefault()?.Offset : start));
         var block = active == null ? null : visitor.Blocks.FirstOrDefault(b => b.Contains(active));
         var acquisitions = errors.Count == 0 && match is StatementMatch.Exact or StatementMatch.Partial
             ? FindAcquisitions(visitor, start, locks) : [];
-        int firstLine = match == StatementMatch.Captured && int.TryParse(frame.Line, out int reported) &&
+        int firstLine = definition == null && int.TryParse(frame.Line, out int reported) &&
             reported > 0 && reported <= int.MaxValue - text.Length ? reported : 1;
-        if (errors.Count == 0 && active != null && match != StatementMatch.Unverified &&
+        if ((errors.Count == 0 || recovered) && active != null && match != StatementMatch.Unverified &&
             (definition != null || visitor.Statements.Count == 1))
-            acquisitions.AddRange(ActiveKeyLocks(active, locks).Select(a => a with { Line = firstLine - 1 + a.Line }));
+            acquisitions.AddRange(ActiveKeyLocks(active, locks).Select(a => a with
+            {
+                Line = firstLine - 1 + a.Line,
+                End = recovered ? text.Length : a.End
+            }));
         var trigger = visitor.Statements.OfType<TriggerStatementBody>().FirstOrDefault(t =>
             t.StatementList is { } body && start >= body.StartOffset && start < body.StartOffset + body.FragmentLength);
         var target = active switch
@@ -207,8 +231,25 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
 
     public IReadOnlyList<LockAcquisition> Acquisitions { get; init; } = [];
 
-    // One statement can already own a key while waiting on another key in the same index.
-    // Only attribute writes to the actual target and shared reads to a SELECT source.
+    // A lookup may retain a shared key on the access index while reading the clustered key.
+    private static bool ReadsAnotherIndex(TableReferences tables, LockEntry held, LockEntry wait)
+    {
+        var source = held.Resource.Resource;
+        var target = wait.Resource.Resource;
+        if (source.Attributes.GetValueOrDefault("dbid") != target.Attributes.GetValueOrDefault("dbid")) return false;
+        if (held.Mode is not ("S" or "RangeS-S") || wait.Mode != "S" ||
+            string.IsNullOrWhiteSpace(source.IndexName) || string.IsNullOrWhiteSpace(target.IndexName) ||
+            string.Equals(source.IndexName, target.IndexName, StringComparison.OrdinalIgnoreCase)) return false;
+        // An index name is scoped to its table. A self-join or a conflicting hint
+        // does not identify a unique access path for this held key.
+        var references = tables.Named.Where(t =>
+            Matches(t.SchemaObject.Identifiers.Select(i => i.Value), source.ObjectName!)).ToArray();
+        if (references.Length != 1) return false;
+        var hints = references[0].TableHints.OfType<IndexTableHint>().ToArray();
+        return hints.Length == 0 || hints.SelectMany(h => h.IndexValues).Any(i =>
+            string.Equals(i.Value, source.IndexName, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static IEnumerable<LockAcquisition> ActiveKeyLocks(TSqlStatement statement, LockEntry[] locks)
     {
         var tables = new TableReferences();
@@ -239,17 +280,19 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             default:
                 yield break;
         }
-        foreach (var entry in locks.Where(e => !e.Pending && e.Mode == mode))
+        foreach (var entry in locks.Where(e => !e.Pending && (e.Mode == mode ||
+                     statement is SelectStatement && e.Mode == "RangeS-S")))
         {
             var resource = entry.Resource.Resource;
             if (resource.Type != "keylock" || resource.ObjectName is not { } name ||
                 !tables.Tables.Any(t => Matches(t.Identifiers.Select(id => id.Value), name))) continue;
-            bool sameIndex = locks.Any(w => w.Link.Role == "Waiter" && w.Mode == mode &&
+            bool matches = locks.Any(w => w.Link.Role == "Waiter" &&
                 w.Link.Request.ProcessId == entry.Link.Request.ProcessId && w.Number != entry.Number &&
                 w.Resource.Resource.Type == "keylock" && w.Resource.Resource.ObjectName == name &&
-                w.Resource.Resource.IndexName == resource.IndexName &&
-                w.Resource.Resource.Attributes.GetValueOrDefault("hobtid") == resource.Attributes.GetValueOrDefault("hobtid"));
-            if (sameIndex)
+                (w.Mode == entry.Mode && w.Resource.Resource.IndexName == resource.IndexName &&
+                 w.Resource.Resource.Attributes.GetValueOrDefault("hobtid") == resource.Attributes.GetValueOrDefault("hobtid") ||
+                 statement is SelectStatement && ReadsAnotherIndex(tables, entry, w)));
+            if (matches)
                 yield return new(entry, statement.StartOffset, statement.StartOffset + statement.FragmentLength,
                     statement.StartLine, operation);
         }
@@ -317,7 +360,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     internal static string Purpose(string? operation, string mode)
     {
         if (operation == "SELECT")
-            return mode is "S" or "IS"
+            return mode is "S" or "IS" or "RangeS-S"
                 ? "The SELECT likely needs shared access to read matching data."
                 : "Check the SELECT for locking hints or earlier writes.";
         if (operation is not ("INSERT" or "UPDATE" or "DELETE" or "MERGE")) return "";

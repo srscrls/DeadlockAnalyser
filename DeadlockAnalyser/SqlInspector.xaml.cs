@@ -122,7 +122,11 @@ public partial class SqlInspector : Window
             Title = e.InspectionTitle,
             Ink = e.Exchange ? Brushes.Indigo : e.Pending ? LockColors.RequestedText : LockColors.HeldText,
             Fill = e.Exchange ? Brushes.Lavender : e.Pending ? LockColors.Requested : LockColors.Held,
-            Summary = e.Exchange ? "Parallel exchange" : Summary(e)
+            Summary = e.Exchange ? "Parallel exchange" : Summary(e) +
+                (e.Resource.Resource is { Type: "keylock", IndexName: { } index, ObjectName: { } name } &&
+                 locks.Any(other => other.Resource.Resource.ObjectName == name &&
+                     other.Resource.Resource.IndexName is { } otherIndex && otherIndex != index)
+                    ? $"\n{e.Resource.Table} · {index}" : "")
         }).ToArray();
         for (int i = 0; i < frames.Length; i++)
         {

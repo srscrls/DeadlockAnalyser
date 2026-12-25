@@ -156,7 +156,7 @@
                         ToolTip="Clear and reload this deadlock’s key values and procedure definitions from the displayed server."/>
                 <TextBlock x:Name="ProcedureStatus" VerticalAlignment="Center" Foreground="#395469" Margin="0,0,10,0"/>
                 <Button x:Name="ResolveKeys" Click="LookupKeys" Content="Resolve keys" Padding="10,3"
-                        ToolTip="Read key columns only. May scan each eligible clustered index on the original server."/>
+                        ToolTip="Read key columns only. May scan each eligible clustered or nonclustered index on the original server."/>
                 <TextBlock x:Name="KeyStatus" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#395469"/>
             </WrapPanel>
             <Border x:Name="WalkPanel" Visibility="Collapsed" Background="#EBF3FA" Padding="10,7" CornerRadius="5">

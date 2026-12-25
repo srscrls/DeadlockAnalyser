@@ -126,6 +126,67 @@ public class StackInspectionTests
         Assert.That(stack.Matches.ContainsKey(owner), Is.False);
     }
 
+    private static LockEntry Indexed(string role, string mode, string index, string name = "Db.dbo.Stamp")
+    {
+        var entry = Entry(mode, role);
+        bool held = role == "Owner";
+        return entry with
+        {
+            Number = held ? 1 : 2,
+            Resource = entry.Resource with
+            {
+                Resource = entry.Resource.Resource with
+                {
+                    ObjectName = name, IndexName = index,
+                    Attributes = new Dictionary<string, string> { ["hobtid"] = held ? "10" : "11" }
+                }
+            }
+        };
+    }
+
+    [TestCase("S", " WITH (INDEX(IX_Code), REPEATABLEREAD)", "")]
+    [TestCase("RangeS-S", " WITH (INDEX([IX_Code]), HOLDLOCK)", " OPTION (MAXDOP 1")]
+    [TestCase("S", "", "")]
+    public void LookupReadsTwoIndexesOfOneTable(string mode, string hint, string suffix)
+    {
+        var held = Indexed("Owner", mode, "IX_Code");
+        var wait = Indexed("Waiter", "S", "PK_Stamp");
+        string text = $"SELECT Amount FROM dbo.Stamp{hint} WHERE Code=1{suffix}";
+        var stack = new StackInspection([new("dbo.P", "9", text)], [null], [held, wait]);
+        Assert.That(stack.Matches[held].Inferred, Is.True);
+        Assert.That(stack.Matches[held].Sql, Is.EqualTo(stack.Matches[wait].Sql));
+        var sql = stack.Sources[0];
+        Assert.That(sql.Acquisitions.Single().Line, Is.EqualTo(9));
+        Assert.That(sql.Match, Is.EqualTo(suffix == "" ? StatementMatch.Captured : StatementMatch.Partial));
+        if (hint.Length > 0)
+            Assert.That(sql.Hits.Single(h => h.Offset == text.IndexOf("(", text.IndexOf("INDEX")) + 1).Entry, Is.EqualTo(held));
+    }
+
+    [TestCase("dbo.Stamp WITH (INDEX(IX_Other))", "Db.dbo.Stamp")]
+    [TestCase("dbo.Stamp s JOIN dbo.Stamp t ON t.Id=s.Id", "Db.dbo.Stamp")]
+    [TestCase("dbo.Stamp", "Db.other.Stamp")]
+    [TestCase("other.Stamp WITH (INDEX(IX_Code))", "Db.dbo.Stamp")]
+    public void DoesNotAttributeUnrelatedOrAmbiguousIndexes(string from, string waitingTable)
+    {
+        var held = Indexed("Owner", "S", "IX_Code");
+        var wait = Indexed("Waiter", "S", "PK_Stamp", waitingTable);
+        var stack = new StackInspection([new("dbo.P", "1", $"SELECT * FROM {from}")], [null], [held, wait]);
+        Assert.That(stack.Matches.ContainsKey(held), Is.False);
+        if (from.StartsWith("other.")) Assert.That(stack.Sources[0].Hits, Is.Empty);
+    }
+
+    [Test]
+    public void LookupWriterKeepsEarlierClusteredIndexAcquisition()
+    {
+        var held = Indexed("Owner", "X", "PK_Stamp");
+        var wait = Indexed("Waiter", "X", "IX_Code");
+        const string active = "UPDATE dbo.Stamp SET Code=201 WHERE Id=1";
+        var stack = new StackInspection([new("dbo.P", "2", active)],
+            ["CREATE PROC dbo.P AS UPDATE dbo.Stamp SET Amount=3 WHERE Id=1;\n" + active], [held, wait]);
+        Assert.That(stack.Matches[held].Sql, Does.Contain("Amount"));
+        Assert.That(stack.Matches[wait].Sql, Does.Contain("Code"));
+    }
+
     private const string Read = "SELECT * FROM dbo.Stamp WHERE Id=5";
     private const string Write = "UPDATE dbo.Stamp SET Id=4";
     private static readonly LockEntry Held = Entry("X", "Owner");

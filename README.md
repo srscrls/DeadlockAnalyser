@@ -57,7 +57,9 @@ Select a resource to see its owners, waiters and attributes. Click a procedure n
 
 ## Match a key lock to a current row
 
-The lookup uses the waiter’s KEY resource, database ID and HoBT to select the hash. It checks the current table and index against the capture before using SQL Server’s undocumented %%lockres%% expression. This can scan the index. The first version supports single-partition unique clustered rowstore indexes with at most 100,000 estimated rows, with a 10-second command timeout.
+The lookup uses the waiter’s KEY resource, database ID and HoBT to select the hash. It checks the current table and index against the capture before using SQL Server’s undocumented %%lockres%% expression. This can scan the index. The lookup forces the captured index, with a 100,000 estimated row limit and a 10-second command timeout. It supports single-partition clustered and nonclustered rowstore indexes on tables with a single-partition unique clustered key. Nonclustered results list the index keys first, followed by the clustered key columns that identify the row. Shared columns appear once. Heaps, nonunique clustered keys and ambiguous matches remain unresolved.
+
+For a filtered nonclustered index, the analyser reads the current filter from sys.indexes and regenerates a validated predicate for both key lookup and full-row retrieval. Supported forms include simple column-to-constant comparisons, IS NULL, IS NOT NULL and literal IN lists joined by AND. If the filter is unavailable or unsupported, the lookup is skipped. A row that no longer satisfies the filter will not resolve. See the [filtered bookmark lookup simulation](examples/FilteredBookmarkLookup.sql).
 
 A unique match is a current candidate, not proof of historical contents. Rows, permissions and physical IDs can change. Multiple matches are treated as ambiguous. No captured SQL is executed.
 
