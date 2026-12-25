@@ -12,9 +12,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
         Item.ObjectName ?? Item.Id ?? Item.Type;
     public string DisplayName => LockRow.ShortName(Name);
     internal IReadOnlySet<RequestDetails>? Active { get; init; }
-    public bool HasPage => Item.Type is "pagelock" or "ridlock" &&
-        int.TryParse(Item.Attributes.GetValueOrDefault("fileid"), out int file) && file > 0 &&
-        int.TryParse(Item.Attributes.GetValueOrDefault("pageid"), out int page) && page > 0;
+    public bool HasPage => Resource.HasPage;
     private string PageAddress => $"{Item.Attributes["fileid"]}:{Item.Attributes["pageid"]}";
     private string ObjectLabel => Item.ObjectName is { Length: > 0 } name
         ? string.Join(".", name.Split('.').TakeLast(2))

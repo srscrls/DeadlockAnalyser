@@ -101,6 +101,20 @@ public partial class LockOverview : UserControl
     private CancellationTokenSource? lookup;
     private readonly Dictionary<int, string> keyValues = [];
 
+    internal event Action<IReadOnlyDictionary<int, string>>? KeysChanged;
+
+    internal void RememberRecordKey(int number, string value)
+    {
+        if (capture == null || keyValues.ContainsKey(number)) return;
+        keyValues[number] = value;
+        Cache.RememberKey(capture, KeyServer.Text.Trim(), number, value);
+        RefreshCards();
+        if (lookup != null) return;
+        int total = capture.Resources.Count(r => r.Type == "keylock");
+        ResolveKeys.IsEnabled = keyValues.Count < total;
+        KeyStatus.Text = $"{keyValues.Count} of {total} current key candidates · historical values may differ";
+    }
+
     private void ResetKeys()
     {
         lookup?.Cancel();
@@ -131,6 +145,7 @@ public partial class LockOverview : UserControl
 
     private void RefreshCards()
     {
+        KeysChanged?.Invoke(keyValues);
         if (graph == null) return;
         var path = paths.Paths.ElementAtOrDefault(PathPicker.SelectedIndex - 1);
         var selected = (OverviewGrid.SelectedItem as LockRow)?.Worker;
@@ -256,7 +271,7 @@ public partial class LockOverview : UserControl
         KeyServer.Text = server;
         bool keys = source?.Resources.Any(r => r.Type == "keylock") == true;
         bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
-        KeyTools.Visibility = keys || procedures ? Visibility.Visible : Visibility.Collapsed;
+        KeyTools.Visibility = keys || procedures || details?.Resources.Any(r => r.HasPage) == true ? Visibility.Visible : Visibility.Collapsed;
         ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
@@ -272,6 +287,7 @@ public partial class LockOverview : UserControl
             if (saved.Count > 0)
                 KeyStatus.Text = $"{saved.Count} of {total} cached key candidates · historical values may differ";
         }
+        KeysChanged?.Invoke(keyValues);
         PathPicker.Items.Clear();
         PathPicker.Items.Add("All workers");
         int i = 0;

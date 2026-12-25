@@ -13,13 +13,13 @@ internal static class PageReader
             target.HobtId == null && target.ObjectId == null)
             throw new InvalidOperationException("The original server, database, page and owner identifiers are required.");
 
-        await using var connection = MetadataReader.CreateConnection(server, target.Database);
+        await using var connection = ProcedureReader.Connect(server, target.Database);
         await connection.OpenAsync(token).ConfigureAwait(false);
         using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = 15;
         cmd.CommandText = "SELECT DB_ID()";
         int db = Convert.ToInt32(await cmd.ExecuteScalarAsync(token).ConfigureAwait(false));
-        if (target.CheckTarget(connection.Database, db, false) is string error)
+        if (target.CheckTarget(connection.Database, db) is string error)
             throw new InvalidOperationException(error);
 
         cmd.CommandText = """

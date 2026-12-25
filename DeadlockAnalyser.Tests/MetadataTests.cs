@@ -27,6 +27,19 @@ public class MetadataTests
         Assert.That(key.ObjectId, Is.Null);
     }
 
+    [TestCase("pagelock", "456", true)]
+    [TestCase("ridlock", "456", true)]
+    [TestCase("pagelock", "0", false)]
+    [TestCase("exchangeEvent", "456", false)]
+    [TestCase("keylock", "456", false)]
+    public void OnlyUsablePageAddressesOrMatchedKeysAreClickable(string type, string page, bool clickable)
+    {
+        var resource = Locate(type, new() { ["fileid"] = "1", ["pageid"] = page }).Resource;
+        var details = new GraphDetails(new([], [], [resource, resource])).Resources;
+        Assert.That(details[1].CanOpen, Is.EqualTo(clickable));
+        Assert.That(details[1].Label, Does.StartWith("R2 · "));
+    }
+
     [Test]
     public void PageRequiresFileAndCarriesAssociatedHobt()
     {
@@ -34,7 +47,7 @@ public class MetadataTests
         Assert.That(page.FileId, Is.EqualTo(2));
         Assert.That(page.PageId, Is.EqualTo(456));
         Assert.That(page.HobtId, Is.EqualTo(72057596194848768L));
-        Assert.That((page with { FileId = null }).CheckTarget("Sales", 9, false), Is.Not.Null);
+        Assert.That((page with { FileId = null }).CheckTarget("Sales", 9), Is.Not.Null);
     }
 
     [Test]
@@ -42,16 +55,16 @@ public class MetadataTests
     {
         var target = Locate("objectlock", new() { ["objid"] = "54" });
         Assert.That(target.Database, Is.EqualTo("Sales"));
-        Assert.That(target.CheckTarget("Sales", 9, false), Is.Null);
-        Assert.That(target.CheckTarget("Sales", 5, false), Is.Not.Null);
-        Assert.That(target.CheckTarget("Dev", 9, false), Is.Not.Null);
-        Assert.That(target.CheckTarget("Dev", 5, true), Is.Null);
+        Assert.That(target.CheckTarget("Sales", 9), Is.Null);
+        Assert.That(target.CheckTarget("Sales", 5), Is.Not.Null);
+        Assert.That(target.CheckTarget("Dev", 9), Is.Not.Null);
+        Assert.That(target.CheckTarget("Dev", 5), Is.Not.Null);
     }
 
     [Test]
     public void ExchangeAndMissingIdsAreNotPhysicalMatches()
     {
-        Assert.That(Locate("exchangeEvent", new()).CheckTarget("Sales", 9, true), Is.Not.Null);
-        Assert.That(Locate("keylock", new()).CheckTarget("Sales", 9, false), Is.Not.Null);
+        Assert.That(Locate("exchangeEvent", new()).CheckTarget("Sales", 9), Is.Not.Null);
+        Assert.That(Locate("keylock", new()).CheckTarget("Sales", 9), Is.Not.Null);
     }
 }

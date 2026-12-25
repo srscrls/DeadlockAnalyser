@@ -25,9 +25,6 @@ public static class KeyRecordReader
         ORDER BY ic.key_ordinal
         """;
 
-    public static async Task<string> FindAsync(string server, string database, DeadlockGraph graph,
-        ResourceLocator target, bool fullRow, CancellationToken token) =>
-        (await ReadAsync(server, database, graph, target, fullRow, token).ConfigureAwait(false)).Report;
 
     internal static async Task<(string? Key, string Report, Dictionary<string, string> Columns)> ReadAsync(string server, string database,
         DeadlockGraph graph, ResourceLocator target, bool fullRow, CancellationToken token)
@@ -37,7 +34,7 @@ public static class KeyRecordReader
             target.Resource.IndexName == null || string.IsNullOrWhiteSpace(server) ||
             !string.Equals(target.Database, database, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Requires the captured database, key hash, table, index and HoBT.");
-        await using var connection = MetadataReader.CreateConnection(server, database);
+        await using var connection = ProcedureReader.Connect(server, database);
         await connection.OpenAsync(token).ConfigureAwait(false);
         using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = 10;

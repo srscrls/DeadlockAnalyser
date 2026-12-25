@@ -47,19 +47,15 @@ Operation badges show the SQL associated with each resource. Hover over the SQL 
 
 Green marks a likely source of a held lock. The inspector looks for a unique earlier statement in the current block or a directly linked EXEC caller with a compatible lock mode and table, stopping at transaction and control-flow boundaries. This cannot prove which key was locked. Orange marks the likely statement requesting the resource. Yellow marks an exact or captured frame without a mapped request. The frame text indicates partial and unverified matches. Expand **Lock details** for SQL, typical modes and additional evidence. Resource highlights use table names and explicit index hints. Names alone cannot resolve aliases, dynamic SQL, implicit index access or the exact key or page. A held lock may originate from earlier work in the transaction.
 
-## Resolve lock resources
+## Resources and exchanges
 
-Choose **Resolve resource** in **Resources and exchanges**. Select the resource by its R number and confirm the original SQL Server and database. The lookup uses Windows authentication and read-only metadata queries.
+The grid shows the table name above its database and schema. A grey Hash badge identifies the captured key hash when available. A blue badge shows the current key candidate once resolved. Ambiguous hashes are omitted.
 
-- Physical lookup checks the captured database identity when available. It maps object IDs, HoBT IDs and file/page addresses to current objects, partitions and indexes. Page lookup uses sys.dm_db_page_info and requires access to that function.
-- For another copy of a database, select **Compare by schema, table and captured index name only**. This ignores physical identifiers. If the captured index name is absent, other visible indexes are listed as candidates only.
-- Current metadata cannot establish historical page ownership. A rebuild, restore, rename, dropped index or insufficient metadata visibility can prevent a match. Parallel exchanges do not map to a storage page.
+Click an underlined key lock or page in the Resource column to read the current record or page on the server shown in Overview. The R number matches Overview even when the grid is sorted. The lookup uses Windows authentication. Exchanges and resources without a usable key hash or page address have no record link.
 
-Results include key order, included columns and index properties when available. Metadata lookup does not fetch table rows or change the imported graph.
+Select a resource to see its owners, waiters and attributes. Click a procedure name or SQL preview above the process ID to inspect the worker without leaving this tab.
 
 ## Match a key lock to a current row
-
-In **Resolve resource**, choose a key lock on the original server and database, leave name comparison off, then click **Find matching record**. This is a separate, read-only operation using Windows authentication. The default view shows clustered key values. **Include all columns** displays current row values on request. Binary data is summarized and long values are shortened.
 
 The lookup uses the waiter’s KEY resource, database ID and HoBT to select the hash. It checks the current table and index against the capture before using SQL Server’s undocumented %%lockres%% expression. This can scan the index. The first version supports single-partition unique clustered rowstore indexes with at most 100,000 estimated rows, with a 10-second command timeout.
 

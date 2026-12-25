@@ -11,6 +11,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Overview.KeysChanged += keys =>
+        {
+            if (Locks.ItemsSource is ResourceGridRow[] rows)
+                foreach (var row in rows) row.UpdateKey(keys.GetValueOrDefault(row.Item.Number));
+        };
         Closed += (_, _) => Overview.StopLookups();
         Overview.CycleSelected += index => AnalysisPicker.SelectedIndex = index;
     }
@@ -20,7 +25,9 @@ public partial class MainWindow : Window
         var details = Summary.SelectedItem is GraphRow row ? new GraphDetails(row.Graph) : null;
 
         Workers.ItemsSource = details?.Processes;
-        Locks.ItemsSource = details?.Resources;
+        Locks.ItemsSource = details?.Resources.Select(r => new ResourceGridRow(r)).ToArray();
+        ResourceNode.Visibility = details?.Resources.Any(r => r.Resource.NodeId != null) == true
+            ? Visibility.Visible : Visibility.Collapsed;
         WorkerEcid.Visibility = details?.Processes.Any(p => p.Process.Ecid is not (null or "" or "0")) == true
             ? Visibility.Visible : Visibility.Collapsed;
         cycleList = details == null ? new([], false) : CycleList.Build(details);
@@ -51,34 +58,40 @@ public partial class MainWindow : Window
         if (inspector.SourceChanged) Overview.RefreshStatements();
     }
 
-    private void InspectResource(object sender, RoutedEventArgs e) =>
-        ShowMetadata((Locks.SelectedItem as ResourceDetails)?.Resource);
-
-    internal void ShowMetadata(Resource? resource)
+    private void OpenResource(object sender, RoutedEventArgs e)
     {
-        if (Summary.SelectedItem is not GraphRow source) return;
-        new MetadataWindow(source.Graph, resource, inspectionServer) { Owner = this }.ShowDialog();
+        if (Summary.SelectedItem is not GraphRow source ||
+            sender is not Button { DataContext: ResourceGridRow { Item: { CanOpen: true } item } row }) return;
+        Locks.SelectedItem = row;
+        var server = Overview.KeyServer.Text.Trim();
+        Window dialog = item.HasPage
+            ? new PageWindow(server, ResourceLocator.From(source.Graph, item.Resource))
+            : new RecordWindow(server, source.Graph, item.Resource, item.Number,
+                Overview.Cache.Keys(source.Graph, server).GetValueOrDefault(item.Number));
+        dialog.Owner = this;
+        dialog.ShowDialog();
+        if (dialog is RecordWindow { ResolvedKey: { } key } && ReferenceEquals(Summary.SelectedItem, source)
+            && Overview.KeyServer.Text.Trim() == server)
+            Overview.RememberRecordKey(item.Number, key);
     }
 
     private void SelectResource(object sender, SelectionChangedEventArgs e)
     {
-        Requests.ItemsSource = (Locks.SelectedItem as ResourceDetails)?.Requests;
-        Requests.SelectedIndex = 0;
+        var requests = (Locks.SelectedItem as ResourceGridRow)?.Item.Requests ?? [];
+        Requests.ItemsSource = requests;
+        RequestEcid.Visibility = requests.Any(r => r.Participant?.Process.Ecid is not (null or "" or "0"))
+            ? Visibility.Visible : Visibility.Collapsed;
+        RequestActivity.Visibility = requests.Any(r => !string.IsNullOrWhiteSpace(r.Activity))
+            ? Visibility.Visible : Visibility.Collapsed;
+        RequestType.Visibility = requests.Any(r => !string.IsNullOrWhiteSpace(r.Request.RequestType))
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void SelectRequest(object sender, SelectionChangedEventArgs e)
+    private void InspectRequest(object sender, RoutedEventArgs e)
     {
-        Jump.IsEnabled = Requests.SelectedItem is RequestDetails { Participant: not null };
+        if (sender is Button { DataContext: RequestDetails { Participant: { } worker } })
+            InspectWorker(worker, server: Overview.KeyServer.Text.Trim());
     }
-
-    private void GoToProcess(object sender, RoutedEventArgs e)
-    {
-        if (Requests.SelectedItem is not RequestDetails { Participant: { } process }) return;
-        Views.SelectedItem = ProcessesTab;
-        Workers.SelectedItem = process;
-        Workers.ScrollIntoView(process);
-    }
-
 }
 
 public record GraphRow(int Number, DeadlockGraph Graph)

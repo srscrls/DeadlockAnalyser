@@ -24,22 +24,16 @@ public sealed record ResourceLocator(Resource Resource, string? Database, int? D
             Number("fileid"), Number("pageid"), parts.ElementAtOrDefault(1), parts.FirstOrDefault());
     }
 
-    public string Summary => $"{Resource.Type} · {Resource.ObjectName ?? "Unnamed"} · {Resource.IndexName ?? "No index name"}\n" +
-        $"Database ID {DatabaseId?.ToString() ?? "—"}   Object ID {ObjectId?.ToString() ?? "—"}   HoBT {HobtId?.ToString() ?? "—"}   " +
-        $"Page {(PageId.HasValue ? $"{FileId}:{PageId}" : "—")}";
-
-    public string? CheckTarget(string database, int id, bool namesOnly)
+    public string? CheckTarget(string database, int id)
     {
         if (Resource.IsExchange) return "An exchange is a parallel execution dependency, not a storage resource.";
-        if (namesOnly) return string.IsNullOrEmpty(Schema) || string.IsNullOrEmpty(Table)
-            ? "Name comparison requires a schema and object name." : null;
         if (DatabaseId.HasValue && DatabaseId != id ||
             !string.IsNullOrEmpty(Database) && !string.Equals(Database, database, StringComparison.OrdinalIgnoreCase))
-            return "Database identity differs from the capture. Use name comparison for another database.";
+            return "Database identity differs from the capture.";
         if (PageId.HasValue != FileId.HasValue || FileId is <= 0 || PageId is < 0)
             return "The file and page identifiers are incomplete or invalid.";
         if (ObjectId == null && HobtId == null && PageId == null)
-            return "No usable physical identifier. Try name comparison.";
+            return "No usable physical identifier.";
         return null;
     }
 }

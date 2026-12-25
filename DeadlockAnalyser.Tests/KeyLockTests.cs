@@ -24,6 +24,12 @@ public class KeyLockTests
         var graph = new DeadlockGraph([], [
             Worker("a", "KEY: 5:72057594000000000 (111111111111)"),
             Worker("b", "KEY: 5:72057594000000000 (ABCDEF123456)")], [Key("a"), Key("b")]);
+        var rows = new GraphDetails(graph).Resources;
+        Assert.That(rows[0].KeyLabel(null), Is.EqualTo("Hash  111111111111"));
+        Assert.That(rows[1].KeyLabel(null), Is.EqualTo("Hash  abcdef123456"));
+        Assert.That(rows[1].KeyLabel("Id = 2"), Is.EqualTo("Id = 2"));
+        Assert.That(rows[0].ObjectTitle, Is.EqualTo("T"));
+        Assert.That(rows[0].ObjectContext, Is.EqualTo("Database  Test   ·   Schema  dbo"));
         Assert.That(graph.Resources.Select(r => KeyLock.Hash(graph, ResourceLocator.From(graph, r))),
             Is.EqualTo(new[] { "111111111111", "abcdef123456" }));
     }
@@ -36,6 +42,7 @@ public class KeyLockTests
     public void RejectsInvalidOrUnrelatedWaits(string wait)
     {
         var graph = new DeadlockGraph([], [Worker("a", wait)], [Key("a")]);
+        Assert.That(new GraphDetails(graph).Resources[0].KeyLabel(null), Is.Null);
         Assert.That(KeyLock.Hash(graph, ResourceLocator.From(graph, graph.Resources[0])), Is.Null);
     }
 
@@ -45,6 +52,7 @@ public class KeyLockTests
         var graph = new DeadlockGraph([], [
             Worker("a", "KEY: 5:72057594000000000 (111111111111)"),
             Worker("b", "KEY: 5:72057594000000000 (222222222222)")], [Key("a", "b")]);
+        Assert.That(new GraphDetails(graph).Resources[0].KeyLabel(null), Is.Null);
         Assert.That(KeyLock.Hash(graph, ResourceLocator.From(graph, graph.Resources[0])), Is.Null);
     }
 

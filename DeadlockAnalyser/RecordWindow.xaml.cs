@@ -6,14 +6,18 @@ namespace DeadlockAnalyser;
 
 public partial class RecordWindow : Window
 {
+    internal string? ResolvedKey { get; private set; }
     private readonly CancellationTokenSource closing = new();
 
     public RecordWindow(string server, DeadlockGraph graph, LockEntry entry)
+        : this(server, graph, entry.Resource.Resource, entry.Number, entry.KeyValue) { }
+
+    internal RecordWindow(string server, DeadlockGraph graph, Resource resource, int number, string? expectedKey)
     {
         InitializeComponent();
-        var target = ResourceLocator.From(graph, entry.Resource.Resource);
-        Heading.Text = $"{entry.Reference} · {entry.Name}";
-        Identity.Text = $"{server} · {entry.KeyValue}";
+        var target = ResourceLocator.From(graph, resource);
+        Heading.Text = $"R{number} · {resource.ObjectName ?? resource.Id ?? resource.Type}";
+        Identity.Text = expectedKey == null ? server : $"{server} · {expectedKey}";
         Status.Text = "Checking the current key and reading the record…";
         Closed += (_, _) => closing.Cancel();
         ContentRendered += async (_, _) =>
@@ -23,10 +27,12 @@ public partial class RecordWindow : Window
                 var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", graph, target, true, closing.Token);
                 if (closing.IsCancellationRequested) return;
                 if (result.Key == null) Status.Text = result.Report;
-                else if (result.Key != entry.KeyValue)
+                else if (expectedKey != null && result.Key != expectedKey)
                     Status.Text = "The key has changed. Close this window and resolve the keys again.";
                 else
                 {
+                    ResolvedKey = result.Key;
+                    Identity.Text = $"{server} · {result.Key}";
                     Status.Text = $"{result.Columns.Count} columns · Current SQL Server values may differ from the deadlock snapshot.";
                     Fields.ItemsSource = result.Columns;
                 }

@@ -23,7 +23,8 @@ public static class ProcedureReader
     {
         if (string.IsNullOrWhiteSpace(server) || new[] { database, schema, name }.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 128))
             throw new ArgumentException("Enter a server, database, schema and object name.");
-        await using var connection = Connect(server, database);        await connection.OpenAsync(token).ConfigureAwait(false);
+        await using var connection = Connect(server, database);
+        await connection.OpenAsync(token).ConfigureAwait(false);
         using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = 15;
         cmd.CommandText = """
@@ -38,7 +39,7 @@ public static class ProcedureReader
             ?? throw new InvalidOperationException("No visible definition. Check the database, schema, object name, encryption and VIEW DEFINITION permission.");
     }
 
-    private static SqlConnection Connect(string server, string database)
+    internal static SqlConnection Connect(string server, string database)
     {
         var settings = new SqlConnectionStringBuilder
         {
