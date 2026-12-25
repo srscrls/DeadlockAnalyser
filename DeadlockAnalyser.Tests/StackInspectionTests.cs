@@ -48,6 +48,7 @@ public class StackInspectionTests
             ["Db.dbo.V"] = new("SQL Server", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "")
         };
         SqlDependency.Apply(stack, [waiter], "Db", definitions);
+        Assert.That(stack.SqlPath(waiter, "Db.dbo.P"), Is.EqualTo("P → OuterView → F → V → Stamp"));
         var path = stack.Dependencies[waiter];
         Assert.That(path.Select(s => s.ObjectKind), Is.EqualTo(new[] { "View", "Inline TVF", "View" }));
         Assert.That(path.Select(s => s.Text.Substring(s.Hits.Single().Offset, s.Hits.Single().Length)),

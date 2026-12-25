@@ -31,11 +31,51 @@ public static class LockExplanation
         }
     }
 
-    private static string Identity(RequestDetails peer) =>
+    public static string Identity(RequestDetails peer) =>
         peer.Participant == null ? peer.Request.ProcessId : LockRow.Identity(peer.Participant);
 
+    public static IEnumerable<RequestDetails> BlockersAndWaiters(LockEntry entry) =>
+        Peers(entry).DistinctBy(p => p.Request.ProcessId);
+
+    public static string ModeLabel(string? mode) => mode switch
+    {
+        "X" => "X · Exclusive",
+        "S" => "S · Shared",
+        "U" => "U · Update",
+        "IX" => "IX · Intent exclusive",
+        "IS" => "IS · Intent shared",
+        "IU" => "IU · Intent update",
+        "SIX" => "SIX · Shared with intent exclusive",
+        _ => mode ?? "Unknown"
+    };
+
+    public static string Reason(LockEntry entry, StatementLock? match)
+    {
+        if (entry.Exchange) return "Parallel workers coordinate at an exchange in the execution plan.";
+        if (entry.Link.Role == "Owner" && entry.Pending)
+            return "This request is queued. SQL Server lists it among the owners but has not confirmed a grant.";
+        var action = entry.Link.Request.RequestType == "convert" ? "The worker is requesting a mode change. " : "";
+        string purpose = match == null ? "" : SqlInspection.Purpose(match.Operation, entry.Mode);
+        var scope = entry.HasPage ? " Different rows on this page can conflict." : "";
+        return action + (purpose.Length == 0 ? "" : purpose + " ") + Protection(entry.Mode) + scope;
+    }
+
+    internal static string Protection(string mode) => mode switch
+    {
+        "S" => "A shared lock protects the read from conflicting writes.",
+        "X" => "Exclusive locks protect uncommitted changes until commit or rollback.",
+        "U" => "An update lock reserves a candidate for modification.",
+        "IX" => "Intent exclusive signals writes to keys or rows within this resource.",
+        "IS" => "Intent shared signals reads protected by locks at a lower level.",
+        "IU" => "Intent update signals update locks at a lower level.",
+        "SIX" => "Shared with intent exclusive protects a read and allows finer-grained updates.",
+        "Sch-S" => "Schema stability protects the object definition during compilation or execution.",
+        "Sch-M" => "Schema modification requires exclusive access to change the object definition.",
+        _ => $"The report records mode {mode} without a verified purpose."
+    };
+
     public static string Blocking(LockEntry entry) =>
-        string.Join(Environment.NewLine, Peers(entry).DistinctBy(p => p.Request.ProcessId).Select(peer =>
+        string.Join(Environment.NewLine, BlockersAndWaiters(entry).Select(peer =>
             entry.Pending
                 ? $"Blocked by {Identity(peer)}. Its {peer.Request.Mode} lock conflicts with this {entry.Mode} request."
                 : $"Blocks {Identity(peer)} from obtaining {peer.Request.Mode} on this resource."));

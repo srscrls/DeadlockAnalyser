@@ -182,6 +182,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     private string[]? TriggerName { get; init; }
     private string[] TriggerEvents { get; init; } = [];
     private string[]? WriteTarget { get; init; }
+    public string? DependencyName { get; init; }
     public string ObjectKind { get; init; } = "SQL";
     public bool IsTrigger => TriggerTable != null;
 
@@ -313,7 +314,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
             || string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string Purpose(string? operation, string mode)
+    internal static string Purpose(string? operation, string mode)
     {
         if (operation == "SELECT")
             return mode is "S" or "IS"
@@ -343,19 +344,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     {
         if (e.Exchange)
             return $"Parallel workers coordinate at plan node {e.Resource.Resource.NodeId}. {e.Location}. This is an exchange dependency, not a lock.";
-        string reason = e.Mode switch
-        {
-            "S" => "Shared (S) protects data being read from conflicting writes.",
-            "U" => "Update (U) reserves a candidate for modification while SQL Server checks which rows qualify.",
-            "X" => "Exclusive (X) protects a modification to data or an index entry against conflicting access.",
-            "IX" => "Intent exclusive (IX) signals planned or existing writes at a finer level, such as keys on a page.",
-            "IS" => "Intent shared (IS) signals reads protected by locks lower in the resource hierarchy.",
-            "IU" => "Intent update (IU) signals update locks lower in the hierarchy.",
-            "SIX" => "Shared with intent exclusive (SIX) protects a read while permitting finer-grained updates by this transaction.",
-            "Sch-S" => "Schema stability protects the object definition during compilation or execution.",
-            "Sch-M" => "Schema modification requires exclusive access to change the object definition.",
-            _ => $"Mode {e.Mode} is recorded. Its purpose cannot be inferred from this report."
-        };
+        string reason = LockExplanation.Protection(e.Mode);
         reason += e.Resource.Resource.Type switch
         {
             "keylock" => " This lock covers an index key.",

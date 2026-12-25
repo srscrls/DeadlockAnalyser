@@ -125,6 +125,29 @@ public class SqlInspectionTests
     }
 
     [Test]
+    public void QueuedOwnerIsNeverDisplayedAsAGrantedBlocker()
+    {
+        var held = Key("IX", "Owner");
+        var queued = held with { Link = held.Link with { Request = new("other", "S", "convert") } };
+        var resource = held.Resource with { Requests = [held.Link, queued.Link] };
+        queued = queued with { Resource = resource };
+        Assert.That(LockExplanation.BlockersAndWaiters(queued), Is.Empty);
+        Assert.That(LockExplanation.Reason(queued, null), Does.Contain("queued"));
+    }
+
+    [TestCase("SELECT", "S,IS")]
+    [TestCase("UPDATE", "U,X,IX")]
+    [TestCase("DELETE", "U,X,IX")]
+    [TestCase("INSERT", "X,IX")]
+    [TestCase("MERGE", "S or U,X,IX")]
+    [TestCase("Unknown", "")]
+    public void TypicalModeRowsFollowTheMatchedOperation(string operation, string expected)
+    {
+        var match = new StatementLock(0, operation, "", "", false);
+        Assert.That(string.Join(",", match.TypicalModes.Select(m => m.Mode)), Is.EqualTo(expected));
+    }
+
+    [Test]
     public void ChangedDefinitionUsesUnverifiedLine()
     {
         var key = Key();

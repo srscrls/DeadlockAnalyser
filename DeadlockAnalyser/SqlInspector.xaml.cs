@@ -86,6 +86,14 @@ public partial class SqlInspector : Window
 
     private void ClearResource(object sender, System.Windows.Input.MouseEventArgs e) => highlights.Focus(null);
 
+    private void ExpandLockDetails(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Expander { Tag: LockEntry entry, Content: null } panel || inspection == null) return;
+        var frame = inspection.Matches.TryGetValue(entry, out var match)
+            ? FrameSources.Name(row.Worker, match.FrameIndex) : "";
+        panel.Content = new LockDetailsPanel(entry, inspection, frame);
+    }
+
     private async Task Display()
     {
         int current = ++revision;
@@ -104,7 +112,7 @@ public partial class SqlInspector : Window
             int line = frame.Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
                 (frame.Match == StatementMatch.Captured && int.TryParse(frames[match.FrameIndex].Line, out int reported)
                     ? reported : 1 + frame.Text.AsSpan(0, frame.Start).Count('\n'));
-            return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}";
+            return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}{(match.Inferred ? " · Likely" : "")}";
         }
 
         highlights.Clear();
@@ -114,10 +122,7 @@ public partial class SqlInspector : Window
             Title = e.InspectionTitle,
             Ink = e.Exchange ? Brushes.Indigo : e.Pending ? LockColors.RequestedText : LockColors.HeldText,
             Fill = e.Exchange ? Brushes.Lavender : e.Pending ? LockColors.Requested : LockColors.Held,
-            Summary = Summary(e),
-            Blocking = LockExplanation.Blocking(e),
-            Detail = LockExplanation.Evidence(e),
-            Explanation = stack.Explain(e)
+            Summary = e.Exchange ? "Parallel exchange" : Summary(e)
         }).ToArray();
         for (int i = 0; i < frames.Length; i++)
         {

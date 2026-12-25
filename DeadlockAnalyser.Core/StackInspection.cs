@@ -65,6 +65,16 @@ public sealed class StackInspection
         }
     }
 
+    public string SqlPath(LockEntry entry, string frameName)
+    {
+        var parts = new List<string> { frameName.Split('.').Last() };
+        if (Dependencies.TryGetValue(entry, out var steps))
+            parts.AddRange(steps.Select(s => s.DependencyName ?? s.Status));
+        var table = entry.Resource.Table ?? entry.Resource.Resource.ObjectName?.Split('.').Last();
+        if (!string.IsNullOrWhiteSpace(table)) parts.Add(table);
+        return string.Join(" → ", parts);
+    }
+
     public string Explain(LockEntry entry)
     {
         if (!Matches.TryGetValue(entry, out var match)) return Sources[0].Explain(entry);

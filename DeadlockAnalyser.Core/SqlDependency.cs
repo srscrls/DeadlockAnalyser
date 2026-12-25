@@ -40,7 +40,7 @@ public sealed record SqlDependency(string Database, string Schema, string Name, 
         if (query.QueryExpression is QueryParenthesisExpression wrapped && query.WithCtesAndXmlNamespaces == null)
             excerpt = wrapped.QueryExpression;
         return new(text, excerpt.StartOffset, excerpt.StartOffset + excerpt.FragmentLength,
-            $"{Kind} · {FullName}", [], StatementMatch.Exact) { ObjectKind = Kind };
+            $"{Kind} · {FullName}", [], StatementMatch.Exact) { ObjectKind = Kind, DependencyName = Name };
 
         InvalidOperationException Invalid() => new($"Supply one complete {Kind} definition for {FullName}, including CREATE or ALTER and the schema.");
     }
