@@ -29,11 +29,49 @@ internal static class FrameSources
             return SqlSource.Captured;
         }).ToArray();
 
-    internal static bool Choose(Window owner, ResolutionCache cache, LockRow row, string server, int index)
+    internal static Task<StackInspection> InspectAsync(ResolutionCache cache, LockRow row,
+        string server, SqlSource[] sources, CancellationToken token)
     {
-        var dialog = new SqlSourceWindow(row, server, index, Resolve(cache, row.Worker, server)[index]) { Owner = owner };
+        var process = row.Worker.Process;
+        var frames = FrameSources.Frames(row.Worker);
+
+        var definitions = sources.Select(s => s.Definition).ToArray();
+        var locks = row.Held.Concat(row.Requested).ToArray();
+        var (db, schema, name) = ProcedureReader.Address(row.Worker, frames[0]);
+
+        var manual = cache.Dependencies(process).ToArray();
+        return Task.Run(async () =>
+        {
+            var stack = new StackInspection(frames, definitions, locks, process.InputBuffer);
+            Dictionary<string, SqlSource> dependencies = new(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (sources[0].Kind == "SQL Server" && sources[0].Detail == $"{server} / {db}.{schema}.{name}" &&
+                    locks.Any(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e)))
+                    dependencies = await ProcedureReader.DependenciesAsync(server, db, schema, name, token);
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or OperationCanceledException)
+            {
+                stack.Sources[0] = stack.Sources[0] with { Status = stack.Sources[0].Status + " Dependency metadata unavailable." };
+            }
+            foreach (var (key, source) in manual) dependencies[key] = source;
+            SqlDependency.Apply(stack, locks, db, dependencies);
+            return stack;
+        });
+    }
+
+    internal static bool Choose(Window owner, ResolutionCache cache, LockRow row, string server, int index,
+        IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)>? options = null)
+    {
+        var dialog = new SqlSourceWindow(row, server, index, Resolve(cache, row.Worker, server)[index], index == 0 ? options : null) { Owner = owner };
         if (dialog.ShowDialog() != true) return false;
-        cache.SelectSource(row.Worker.Process, index, dialog.Selection);
+        if (dialog.Target is { } target)
+        {
+            var overrides = cache.Dependencies(row.Worker.Process);
+            if (dialog.Selection.Definition == null) overrides.Remove(target.Key);
+            else overrides[target.Key] = dialog.Selection;
+        }
+        else cache.SelectSource(row.Worker.Process, index, dialog.Selection);
         return true;
     }
 

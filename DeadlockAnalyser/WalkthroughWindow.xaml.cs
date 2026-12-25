@@ -86,36 +86,15 @@ public partial class WalkthroughWindow : Window
     private Task<StackInspection> Inspect(LockRow row)
     {
         if (inspections.TryGetValue(row.Worker, out var result)) return result;
-        var process = row.Worker.Process;
-        var frames = FrameSources.Frames(row.Worker);
         var sources = FrameSources.Resolve(cache, row.Worker, server);
-        var definitions = sources.Select(s => s.Definition).ToArray();
-        var locks = row.Held.Concat(row.Requested).ToArray();
-        var (db, schema, name) = ProcedureReader.Address(row.Worker, frames[0]);
-        var token = lifetime.Token;
-        return inspections[row.Worker] = Task.Run(async () =>
-        {
-            var stack = new StackInspection(frames, definitions, locks, process.InputBuffer);
-            if (sources[0].Kind != "SQL Server" || sources[0].Detail != $"{server} / {db}.{schema}.{name}" ||
-                !locks.Any(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e))) return stack;
-            try
-            {
-                var dependencies = await ProcedureReader.DependenciesAsync(server, db, schema, name, token);
-                SqlDependency.Apply(stack, locks, dependencies);
-            }
-            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or OperationCanceledException)
-            {
-                stack.Sources[0] = stack.Sources[0] with { Status = stack.Sources[0].Status + " Dependency metadata unavailable." };
-            }
-            return stack;
-        });
+        return inspections[row.Worker] = FrameSources.InspectAsync(cache, row, server, sources, lifetime.Token);
     }
 
     private void LoadSource(WalkthroughPane pane)
     {
         var pair = sequence.Pair(position);
         var row = rows[pane == First ? pair.Left : pair.Right];
-        if (!FrameSources.Choose(this, cache, row, server, pane.Frames.SelectedIndex)) return;
+        if (!FrameSources.Choose(this, cache, row, server, pane.Frames.SelectedIndex, pane.Options)) return;
         SourceChanged = true;
         inspections.Remove(row.Worker);
         Move(position, preserveFrames: true);

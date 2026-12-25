@@ -1,5 +1,5 @@
 using DeadlockAnalyser.Core;
-using Microsoft.Data.SqlClient;
+using SqlException = Microsoft.Data.SqlClient.SqlException;
 using Microsoft.Win32;
 using System.IO;
 using System.Windows;
@@ -17,7 +17,10 @@ public partial class SqlSourceWindow : Window
     private CancellationTokenSource? operation;
     internal SqlSource Selection { get; private set; } = SqlSource.Captured;
 
-    internal SqlSourceWindow(LockRow row, string server, int index, SqlSource current)
+    internal SqlDependency? Target { get; private set; }
+
+    internal SqlSourceWindow(LockRow row, string server, int index, SqlSource current,
+        IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)>? options = null)
     {
         InitializeComponent();
         frame = FrameSources.Frames(row.Worker)[index];
@@ -44,6 +47,34 @@ public partial class SqlSourceWindow : Window
             field.TextChanged += (_, _) => { drafts[0] = null; if (Tabs.SelectedIndex == 0) Refresh(); };
         Tabs.SelectionChanged += (_, e) => { if (e.OriginalSource == Tabs) Refresh(); };
         PasteBox.TextChanged += (_, _) => { if (Tabs.SelectedIndex == 2) Refresh(); };
+        if (options is { Count: > 0 })
+        {
+            var items = options.ToArray();
+            Targets.Visibility = Visibility.Visible;
+            Targets.Items.Add("Frame " + (index + 1) + " · " + FrameSources.Name(row.Worker, index));
+            foreach (var (obj, item) in items)
+            {
+                var kind = item.Source?.Definition == null && !obj.Function ? "Table or view" : obj.Kind;
+                Targets.Items.Add(new string(' ', item.Depth * 3) + $"↳ {kind} · {obj.FullName}   ({item.Source?.Kind ?? "unresolved"})");
+            }
+            Targets.SelectedIndex = 0;
+            Targets.SelectionChanged += (_, _) =>
+            {
+                int choice = Targets.SelectedIndex - 1;
+                Target = choice < 0 ? null : items[choice].Key;
+                var selected = choice < 0 ? current : items[choice].Value.Source;
+                ResetButton.Content = Target == null ? "Reset to captured SQL" : "Remove manual definition";
+                Array.Clear(drafts);
+                Schema.Text = Target?.Schema ?? address.Schema;
+                ObjectName.Text = Target?.Name ?? (ProcedureReader.Named(frame) ? address.Name : "");
+                FileNameBox.Text = selected?.Kind == "From file" ? selected.Detail : "Choose a .sql or .txt file";
+                PasteBox.Text = selected?.Kind == "Pasted SQL" ? selected.Definition ?? "" : "";
+                Tabs.SelectedIndex = selected?.Kind switch { "From file" => 1, "Pasted SQL" => 2, _ => 0 };
+                drafts[Tabs.SelectedIndex] = selected;
+                Refresh();
+            };
+        }
+
         Closed += (_, _) => operation?.Cancel();
         Refresh();
     }
@@ -114,12 +145,13 @@ public partial class SqlSourceWindow : Window
             if (string.IsNullOrWhiteSpace(source?.Definition))
             {
                 Message(tab switch { 0 => "Check the connection fields and load a definition.",
-                    1 => "Choose a non-empty SQL or text file.", _ => "Paste SQL to check it against the captured statement." });
+                    1 => "Choose a non-empty SQL or text file.", _ => Target == null ? "Paste SQL to check it against the captured statement." : $"Paste the full definition of {Target.FullName}." });
                 return;
             }
-            Message("Matching the captured statement…");
+            var target = Target;
+            Message(target == null ? "Matching the captured statement…" : "Checking dependency definition…");
             if (tab == 2) await Task.Delay(300, token);
-            var sql = await Task.Run(() => SqlInspection.Create(frame, source.Definition, locks), token);
+            var sql = await Task.Run(() => target?.Preview(source.Definition) ?? SqlInspection.Create(frame, source.Definition, locks), token);
             if (token.IsCancellationRequested) return;
             var editor = new RichTextBox { IsReadOnly = true, FontFamily = new FontFamily("Consolas"),
                 BorderThickness = new Thickness(0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

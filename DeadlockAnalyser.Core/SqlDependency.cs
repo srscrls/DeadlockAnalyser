@@ -2,68 +2,115 @@ using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace DeadlockAnalyser.Core;
 
-// Each row represents two catalog edges: module -> view/inline TVF -> base object.
-public sealed record SqlDependency(string Database, string Schema, string Name, bool Function,
-    string Definition, string BaseSchema, string BaseName)
+public sealed record SqlDependency(string Database, string Schema, string Name, bool Function)
 {
     public string Kind => Function ? "Inline TVF" : "View";
     public string FullName => $"{Schema}.{Name}";
+    public string Key => $"{Database}.{FullName}";
 
     private sealed class References : TSqlFragmentVisitor
     {
-        public SelectStatement? Query { get; private set; }
-        public override void Visit(SelectStatement node) => Query ??= node;
         public List<(SchemaObjectName Name, bool Function)> Items { get; } = [];
         public override void Visit(NamedTableReference node) => Items.Add((node.SchemaObject, false));
         public override void Visit(SchemaObjectFunctionTableReference node) => Items.Add((node.SchemaObject, true));
     }
 
-    private static References? Parse(string text)
+    private static TSqlScript? Parse(string text)
     {
         var tree = new TSql170Parser(true).Parse(new StringReader(text), out var errors);
-        if (errors.Count != 0) return null;
-        var refs = new References();
-        tree.Accept(refs);
-        return refs;
+        return errors.Count == 0 ? tree as TSqlScript : null;
     }
 
-    private bool Names(SchemaObjectName id, string schema, string name) =>
-        id.ServerIdentifier == null &&
-        (id.DatabaseIdentifier == null || Database.Equals(id.DatabaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)) &&
-        schema.Equals(id.SchemaIdentifier?.Value, StringComparison.OrdinalIgnoreCase) &&
-        name.Equals(id.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase);
+    // A manual definition must declare the selected object, not just mention it.
+    public SqlInspection Preview(string text)
+    {
+        var modules = Parse(text)?.Batches.SelectMany(b => b.Statements)
+            .Where(s => s is ViewStatementBody or FunctionStatementBody).ToArray();
+        if (modules is not [var module]) throw Invalid();
+        var (id, query) = module switch
+        {
+            ViewStatementBody v when !Function => (v.SchemaObjectName, v.SelectStatement),
+            FunctionStatementBody { ReturnType: SelectFunctionReturnType result } f when Function =>
+                (f.Name, result.SelectStatement),
+            _ => throw Invalid()
+        };
+        if (!Schema.Equals(id.SchemaIdentifier?.Value, StringComparison.OrdinalIgnoreCase) ||
+            !Name.Equals(id.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)) throw Invalid();
+        TSqlFragment excerpt = query;
+        if (query.QueryExpression is QueryParenthesisExpression wrapped && query.WithCtesAndXmlNamespaces == null)
+            excerpt = wrapped.QueryExpression;
+        return new(text, excerpt.StartOffset, excerpt.StartOffset + excerpt.FragmentLength,
+            $"{Kind} · {FullName}", [], StatementMatch.Exact) { ObjectKind = Kind };
 
-    public static void Apply(StackInspection stack, LockEntry[] waits, IEnumerable<SqlDependency> rows)
+        InvalidOperationException Invalid() => new($"Supply one complete {Kind} definition for {FullName}, including CREATE or ALTER and the schema.");
+    }
+
+    public static void Apply(StackInspection stack, LockEntry[] waits, string database,
+        IReadOnlyDictionary<string, SqlSource> definitions)
     {
         var active = stack.Sources[0];
-        if (active.Start < 0 || active.Operation == null || active.Match == StatementMatch.Unverified ||
-            Parse(active.Text) is not { } caller) return;
+        if (active.Start < 0 || active.Operation == null || active.Match == StatementMatch.Unverified) return;
+        var parsed = new Dictionary<SqlDependency, SqlInspection?>();
+        var paths = new Dictionary<LockEntry, (ResourceHit Root, SqlInspection[] Chain)>();
+        var ambiguous = new HashSet<LockEntry>();
+        var targets = waits.Where(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e)).ToArray();
+        int budget = 512;
 
-        foreach (var entry in waits.Where(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e)))
+        void Visit(SqlInspection sql, SchemaObjectName? root, List<(SqlInspection Sql, SchemaObjectName Id)> chain, HashSet<string> ancestors)
         {
-            var paths = rows.Where(d => string.Equals(entry.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""),
-                $"{d.Database}.{d.BaseSchema}.{d.BaseName}", StringComparison.OrdinalIgnoreCase))
-                .SelectMany(d => caller.Items.Where(r => r.Function == d.Function &&
-                    r.Name.StartOffset >= active.Start && r.Name.StartOffset < active.End &&
-                    d.Names(r.Name, d.Schema, d.Name)).Select(r => (Dependency: d, Reference: r.Name)))
-                .Take(2).ToArray();
-            // A lock report cannot identify which of two possible access paths was waiting.
-            if (paths.Length != 1) continue;
-            var (dependency, reference) = paths[0];
-            if (Parse(dependency.Definition) is not { Query: { } query } body) continue;
-            var hits = body.Items.Where(r => !r.Function &&
-                    dependency.Names(r.Name, dependency.BaseSchema, dependency.BaseName))
-                .Select(r => new ResourceHit(entry, r.Name.StartOffset, r.Name.FragmentLength, true)).ToArray();
-            if (hits.Length == 0) continue;
+            if (--budget < 0 || chain.Count >= 32) { budget = -1; return; }
+            var refs = new References();
+            Parse(sql.Text)?.Accept(refs);
+            foreach (var (id, function) in refs.Items)
+            {
+                if (id.StartOffset < sql.Start || id.StartOffset >= sql.End || id.ServerIdentifier != null ||
+                    id.SchemaIdentifier == null || (id.DatabaseIdentifier != null &&
+                    !database.Equals(id.DatabaseIdentifier.Value, StringComparison.OrdinalIgnoreCase))) continue;
+                var obj = new SqlDependency(database, id.SchemaIdentifier.Value, id.BaseIdentifier.Value, function);
+                var first = root ?? id;
+                if (root != null && !function)
+                {
+                    foreach (var entry in targets.Where(e => obj.Key.Equals(
+                        e.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        ResourceHit Hit(SchemaObjectName n) => new(entry, n.StartOffset, n.FragmentLength, true);
+                        var steps = chain.Append((Sql: sql, Id: id)).Select(s => s.Sql with
+                        {
+                            Hits = [Hit(s.Id)], Match = StatementMatch.Partial
+                        });
+                        if (!paths.TryAdd(entry, (Hit(first), steps.ToArray()))) ambiguous.Add(entry);
+                    }
+                }
+                if (ancestors.Contains(obj.Key) || targets.Any(e => obj.Key.Equals(
+                    e.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""), StringComparison.OrdinalIgnoreCase))) continue;
+                definitions.TryGetValue(obj.Key, out var source);
+                if (source?.Kind == "Table") continue;
+                stack.DependencyOptions.TryAdd(obj, (chain.Count + (root == null ? 1 : 2), source));
+                if (source?.Definition is not { } text) continue;
+                if (!parsed.TryGetValue(obj, out var child))
+                {
+                    try { child = obj.Preview(text); }
+                    catch (InvalidOperationException) { child = null; }
+                    parsed[obj] = child;
+                }
+                if (child == null || budget < 0) continue;
+                ancestors.Add(obj.Key);
+                if (root != null) chain.Add((sql, id));
+                Visit(child, first, chain, ancestors);
+                if (root != null) chain.RemoveAt(chain.Count - 1);
+                ancestors.Remove(obj.Key);
+            }
+        }
 
-            var status = $"Likely via {dependency.FullName}";
-            TSqlFragment excerpt = query;
-            if (query.QueryExpression is QueryParenthesisExpression wrapped && query.WithCtesAndXmlNamespaces == null)
-                excerpt = wrapped.QueryExpression;
-            stack.Dependencies[entry] = new SqlInspection(dependency.Definition, excerpt.StartOffset, excerpt.StartOffset + excerpt.FragmentLength,
-                status, hits, StatementMatch.Partial) { ObjectKind = dependency.Kind };
-            active = active with { Hits = [..active.Hits, new(entry, reference.StartOffset, reference.FragmentLength, true)] };
+        Visit(active, null, [], new(StringComparer.OrdinalIgnoreCase));
+        if (budget < 0) return;
+        foreach (var (entry, path) in paths)
+        {
+            if (ambiguous.Contains(entry)) continue;
+            stack.Dependencies[entry] = path.Chain;
+            active = active with { Hits = [..active.Hits, path.Root] };
             stack.Sources[0] = active;
+            string status = "Likely via " + string.Join(" → ", path.Chain.Select(s => s.Status));
             stack.Matches[entry] = new(0, active.Operation, status, active.Text[active.Start..active.End].Trim(), true);
         }
     }

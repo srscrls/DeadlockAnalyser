@@ -19,6 +19,15 @@ public sealed class ResolutionCache
         frames[frame] = source;
     }
 
+    private readonly Dictionary<Participant, Dictionary<string, SqlSource>> dependencies = new(ReferenceEqualityComparer.Instance);
+
+    public Dictionary<string, SqlSource> Dependencies(Participant participant)
+    {
+        if (!dependencies.TryGetValue(participant, out var sources))
+            dependencies[participant] = sources = new(StringComparer.OrdinalIgnoreCase);
+        return sources;
+    }
+
     private Dictionary<int, string> Values(DeadlockGraph graph, string server)
     {
         if (!keys.TryGetValue(graph, out var servers)) keys[graph] = servers = [];

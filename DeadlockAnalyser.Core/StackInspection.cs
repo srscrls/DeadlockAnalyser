@@ -4,7 +4,8 @@ namespace DeadlockAnalyser.Core;
 
 public sealed class StackInspection
 {
-    public Dictionary<LockEntry, SqlInspection> Dependencies { get; } = [];
+    public Dictionary<SqlDependency, (int Depth, SqlSource? Source)> DependencyOptions { get; } = [];
+    public Dictionary<LockEntry, SqlInspection[]> Dependencies { get; } = [];
     public SqlInspection[] Sources { get; }
     public Dictionary<LockEntry, StatementLock> Matches { get; } = [];
 

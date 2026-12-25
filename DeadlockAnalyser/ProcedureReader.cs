@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
@@ -48,7 +49,7 @@ public static class ProcedureReader
         return new SqlConnection(settings.ConnectionString);
     }
 
-    internal static async Task<List<DeadlockAnalyser.Core.SqlDependency>> DependenciesAsync(
+    internal static async Task<Dictionary<string, SqlSource>> DependenciesAsync(
         string server, string database, string schema, string name, CancellationToken token)
     {
         await using var connection = Connect(server, database);
@@ -56,29 +57,35 @@ public static class ProcedureReader
         using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = 8;
         cmd.CommandText = """
-            WITH edges AS (
-                SELECT DISTINCT referencing_id, referenced_id
-                FROM sys.sql_expression_dependencies
-                WHERE referenced_id IS NOT NULL
-            )
-            SELECT SCHEMA_NAME(d.schema_id), d.name, d.type, OBJECT_DEFINITION(d.object_id),
-                   SCHEMA_NAME(t.schema_id), t.name
-            FROM sys.objects p
-            JOIN edges a ON a.referencing_id = p.object_id
-            JOIN sys.objects d ON d.object_id = a.referenced_id AND d.type IN ('V','IF')
-            JOIN edges b ON b.referencing_id = d.object_id
-            JOIN sys.tables t ON t.object_id = b.referenced_id
-            WHERE p.schema_id = SCHEMA_ID(@schema) AND p.name = @objectName
+            DECLARE @nodes TABLE (id int PRIMARY KEY, depth int);
+            INSERT @nodes SELECT object_id, 0 FROM sys.objects
+            WHERE schema_id = SCHEMA_ID(@schema) AND name = @objectName;
+            DECLARE @depth int = 0;
+            WHILE @depth < 33
+            BEGIN
+                INSERT @nodes
+                SELECT DISTINCT d.object_id, @depth + 1
+                FROM @nodes n
+                JOIN sys.sql_expression_dependencies e ON e.referencing_id = n.id
+                JOIN sys.objects d ON d.object_id = e.referenced_id
+                WHERE n.depth = @depth AND d.type IN ('V','IF','U')
+                  AND NOT EXISTS (SELECT 1 FROM @nodes seen WHERE seen.id = d.object_id);
+                IF @@ROWCOUNT = 0 BREAK;
+                SET @depth += 1;
+            END;
+            SELECT SCHEMA_NAME(d.schema_id), d.name, d.type, OBJECT_DEFINITION(d.object_id)
+            FROM @nodes n JOIN sys.objects d ON n.id = d.object_id WHERE n.depth > 0;
             """;
         cmd.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = schema;
         cmd.Parameters.Add("@objectName", SqlDbType.NVarChar, 128).Value = name;
         using var reader = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
-        List<DeadlockAnalyser.Core.SqlDependency> rows = [];
+        Dictionary<string, SqlSource> rows = new(StringComparer.OrdinalIgnoreCase);
         while (await reader.ReadAsync(token).ConfigureAwait(false))
-            if (!reader.IsDBNull(3))
-                rows.Add(new(database, reader.GetString(0), reader.GetString(1), reader.GetString(2) == "IF",
-                    reader.GetString(3), reader.GetString(4), reader.GetString(5)));
+        {
+            string key = $"{database}.{reader.GetString(0)}.{reader.GetString(1)}";
+            rows[key] = new(reader.GetString(2).Trim() == "U" ? "Table" : "SQL Server",
+                reader.IsDBNull(3) ? null : reader.GetString(3), $"{server} / {key}");
+        }
         return rows;
     }
-
 }

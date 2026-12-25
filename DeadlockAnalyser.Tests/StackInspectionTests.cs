@@ -12,11 +12,12 @@ public class StackInspectionTests
         var waiter = Entry("S", "Waiter");
         var statement = $"SELECT * FROM dbo.A a JOIN {join} v ON v.Id=a.Id";
         var stack = new StackInspection([new("dbo.P", "1", statement)], [null], [waiter]);
-        SqlDependency.Apply(stack, [waiter], [new("Db", "dbo", "V", function, definition, "dbo", "Stamp")]);
+        SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
+            { ["Db.dbo.V"] = new("Pasted SQL", definition, "") });
         Assert.That(stack.Sources.Single().Hits.Single().Offset, Is.EqualTo(statement.IndexOf("dbo.V")));
         Assert.That(stack.Matches[waiter].Inferred, Is.True);
         Assert.That(stack.Matches[waiter].Sql, Is.EqualTo(statement));
-        var dependency = stack.Dependencies[waiter];
+        var dependency = stack.Dependencies[waiter].Single();
         Assert.That(dependency.Hits.Single().Offset, Is.EqualTo(definition.IndexOf("dbo.Stamp")));
         Assert.That(dependency.Text[dependency.Start..dependency.End], Does.StartWith("SELECT"));
     }
@@ -29,10 +30,55 @@ public class StackInspectionTests
     {
         var waiter = Entry("S", "Waiter");
         var stack = new StackInspection([new("dbo.P", "1", statement)], [null], [waiter]);
-        SqlDependency.Apply(stack, [waiter], [new("Db", "dbo", "V", false,
-            "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "dbo", "Stamp")]);
+        SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
+            { ["Db.dbo.V"] = new("Pasted SQL", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "") });
         Assert.That(stack.Dependencies, Is.Empty);
         Assert.That(stack.Matches, Is.Empty);
+    }
+
+    [Test]
+    public void FollowsManuallyLoadedViewFunctionViewAndHighlightsEachJoin()
+    {
+        var waiter = Entry("S", "Waiter");
+        var stack = new StackInspection([new("dbo.P", "1", "SELECT * FROM dbo.OuterView")], [null], [waiter]);
+        var definitions = new Dictionary<string, SqlSource>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Db.dbo.OuterView"] = new("Pasted SQL", "CREATE VIEW dbo.OuterView AS SELECT * FROM dbo.F(1)", ""),
+            ["Db.dbo.F"] = new("From file", "CREATE FUNCTION dbo.F(@i int) RETURNS TABLE AS RETURN (SELECT * FROM dbo.V)", ""),
+            ["Db.dbo.V"] = new("SQL Server", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "")
+        };
+        SqlDependency.Apply(stack, [waiter], "Db", definitions);
+        var path = stack.Dependencies[waiter];
+        Assert.That(path.Select(s => s.ObjectKind), Is.EqualTo(new[] { "View", "Inline TVF", "View" }));
+        Assert.That(path.Select(s => s.Text.Substring(s.Hits.Single().Offset, s.Hits.Single().Length)),
+            Is.EqualTo(new[] { "dbo.F", "dbo.V", "dbo.Stamp" }));
+        Assert.That(path.All(s => s.Hits.Single().Entry == waiter), Is.True);
+        Assert.That(stack.Sources, Has.Length.EqualTo(1));
+    }
+
+    [TestCase("dbo.A")]
+    [TestCase("dbo.Other")]
+    [TestCase("dbo.Stamp a JOIN dbo.Stamp b ON a.Id=b.Id")]
+    public void CyclesMissingDefinitionsAndAmbiguousPathsDoNotInventWaits(string inner)
+    {
+        var waiter = Entry("S", "Waiter");
+        var stack = new StackInspection([new("dbo.P", "1", "SELECT * FROM dbo.A")], [null], [waiter]);
+        SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
+        {
+            ["Db.dbo.A"] = new("From file", "CREATE VIEW dbo.A AS SELECT * FROM dbo.B", ""),
+            ["Db.dbo.B"] = new("From file", $"CREATE VIEW dbo.B AS SELECT * FROM {inner}", "")
+        });
+        Assert.That(stack.Dependencies, Is.Empty);
+        Assert.That(stack.Matches, Is.Empty);
+    }
+
+    [TestCase("CREATE VIEW dbo.Other AS SELECT 1 AS Id")]
+    [TestCase("CREATE FUNCTION dbo.V() RETURNS TABLE AS RETURN (SELECT 1 AS Id)")]
+    [TestCase("SELECT * FROM dbo.V")]
+    public void RejectsWrongManualDefinition(string text)
+    {
+        var target = new SqlDependency("Db", "dbo", "V", false);
+        Assert.Throws<InvalidOperationException>(() => target.Preview(text));
     }
 
     private static LockEntry Entry(string mode, string role) =>

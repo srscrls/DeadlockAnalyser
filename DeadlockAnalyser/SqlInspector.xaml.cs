@@ -12,6 +12,7 @@ public partial class SqlInspector : Window
     private readonly LockRow row;
     private readonly string server;
     private readonly Frame[] frames;
+    private readonly CancellationTokenSource lifetime = new();
     private int revision;
     private readonly List<Expander> panels = [];
     private readonly LockEntry[] locks;
@@ -51,7 +52,7 @@ public partial class SqlInspector : Window
         };
         Select(procedureFrame ?? 0);
         Loaded += async (_, _) => await Display();
-        Closed += (_, _) => revision++;
+        Closed += (_, _) => { revision++; lifetime.Cancel(); lifetime.Dispose(); };
     }
 
     private void Select(int index)
@@ -72,7 +73,7 @@ public partial class SqlInspector : Window
 
     private async void LoadSource(object sender, RoutedEventArgs e)
     {
-        if (!FrameSources.Choose(this, Cache, row, server, selected)) return;
+        if (!FrameSources.Choose(this, Cache, row, server, selected, inspection?.DependencyOptions)) return;
         SourceChanged = true;
         panels[selected].IsExpanded = true;
         await Display();
@@ -90,8 +91,7 @@ public partial class SqlInspector : Window
         int current = ++revision;
         LoadSql.IsEnabled = false;
         sources = FrameSources.Resolve(Cache, row.Worker, server);
-        var texts = sources.Select(source => source.Definition).ToArray();
-        var stack = await Task.Run(() => new StackInspection(frames, texts, locks, row.Worker.Process.InputBuffer));
+        var stack = await FrameSources.InspectAsync(Cache, row, server, sources, lifetime.Token);
         if (current != revision) return;
         inspection = stack;
         LoadSql.IsEnabled = true;
@@ -124,7 +124,7 @@ public partial class SqlInspector : Window
             var frame = frames[i];
             bool input = i == frames.Length - 1;
             var sql = stack.Sources[i];
-            if (input && i > 0 && texts[i] == null) sql = sql with { Start = -1, End = -1 };
+            if (input && i > 0 && sources[i].Definition == null) sql = sql with { Start = -1, End = -1 };
             string title = input ? "Input buffer" : $"{FrameSources.Name(row.Worker, i)} · line {frame.Line ?? "?"}";
             var mapped = stack.Matches.Where(m => m.Value.FrameIndex == i).ToArray();
             var body = new StackPanel();
@@ -159,7 +159,7 @@ public partial class SqlInspector : Window
             };
             var requests = mapped.Where(m => m.Key.Pending).Select(m => m.Key).ToArray();
             var starts = SqlSourceRenderer.Render(sql, editor, highlights, requests);
-            if (texts[i] != null || sql.Acquisitions.Count > 0 || sql.Scopes.Count > 0)
+            if (sources[i].Definition != null || sql.Acquisitions.Count > 0 || sql.Scopes.Count > 0)
             {
                 var source = new DockPanel();
                 source.Children.Add(new SqlLineNumbers(editor, starts, sql));

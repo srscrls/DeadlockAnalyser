@@ -18,6 +18,7 @@ public partial class WalkthroughPane : UserControl
     private static readonly Brush VictimFill = new SolidColorBrush(Color.FromRgb(255, 240, 243));
     private static readonly Brush PanelBorder = new SolidColorBrush(Color.FromRgb(209, 223, 232));
     internal SqlSource[] Sources { get; set; } = [];
+    internal IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)> Options => stack.DependencyOptions;
     private StackInspection stack = null!;
     private LockEntry? owner;
     private LockEntry? wait;
@@ -141,7 +142,7 @@ public partial class WalkthroughPane : UserControl
         Highlights.Clear();
         Source.Children.Clear();
         Both.Content = "Both statements";
-        if (wait != null && index == 0 && stack.Dependencies.TryGetValue(wait, out var dependency))
+        if (wait != null && index == 0 && stack.Dependencies.TryGetValue(wait, out var chain))
         {
             Both.Content = "Show dependency";
             Both.Visibility = Visibility.Visible;
@@ -152,9 +153,35 @@ public partial class WalkthroughPane : UserControl
                 grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
                 grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
                 grid.Children.Add(Editor(index, false));
-                var panel = StatementPanel(index, wait, dependency);
-                Grid.SetRow(panel, 1);
-                grid.Children.Add(panel);
+                var path = new DockPanel();
+                var content = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Stretch };
+                var levels = new ComboBox
+                {
+                    ItemsSource = chain.Select((s,i) => $"{i+1} / {chain.Length}   {s.Status}").ToArray(),
+                    SelectedIndex = chain.Length - 1, Background = LockColors.Requested,
+                    Foreground = LockColors.RequestedText, FontWeight = FontWeights.SemiBold,
+                    ToolTip = "Likely path · " + string.Join(" → ", chain.Select(s => s.Status)),
+                    Visibility = chain.Length > 1 ? Visibility.Visible : Visibility.Collapsed
+                };
+                DockPanel.SetDock(levels, Dock.Top);
+                path.Children.Add(levels);
+                path.Children.Add(content);
+                var entry = wait;
+                var editors = new Dictionary<int, DockPanel>();
+                void ShowLevel()
+                {
+                    int selected = levels.SelectedIndex;
+                    if (selected < 0) return;
+                    if (!editors.TryGetValue(selected, out var editor))
+                        editors[selected] = editor = chain.Length == 1 ? StatementPanel(index, entry, chain[selected]) :
+                            DependencyEditor(chain[selected], entry);
+                    content.Content = editor;
+                }
+                levels.SelectionChanged += (_, _) => ShowLevel();
+                ShowLevel();
+                Grid.SetRow(path, 1);
+                grid.Children.Add(path);
                 Source.Children.Add(grid);
                 return;
             }
@@ -184,7 +211,7 @@ public partial class WalkthroughPane : UserControl
         var ink = entry.Pending ? LockColors.RequestedText : LockColors.HeldText;
         var fill = entry.Pending ? LockColors.Requested : LockColors.Held;
         string fullName = dependency?.Status ?? FrameSources.Name(worker, index);
-        string name = dependency != null ? dependency.Status : string.Join(".", fullName.Split('.').TakeLast(2));
+        string name = dependency != null ? "Likely via " + dependency.Status.Split(" · ").Last() : string.Join(".", fullName.Split('.').TakeLast(2));
         var heading = new DockPanel
         {
             Background = fill, Margin = new Thickness(0, 1, 0, 3),
@@ -216,10 +243,13 @@ public partial class WalkthroughPane : UserControl
         DockPanel.SetDock(heading, Dock.Top);
         panel.Children.Add(heading);
         panel.Children.Add(dependency == null ? Editor(index, true) :
-            RenderEditor(StatementOnly(dependency, dependency.Start, dependency.End), [entry],
-                dependency.Hits[0].Offset - dependency.Start, true));
+            DependencyEditor(dependency, entry));
         return panel;
     }
+
+    private DockPanel DependencyEditor(SqlInspection dependency, LockEntry entry) =>
+        RenderEditor(StatementOnly(dependency, dependency.Start, dependency.End), [entry],
+            dependency.Hits[0].Offset - dependency.Start, true);
 
     private DockPanel Editor(int index, bool excerpt)
     {

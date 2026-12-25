@@ -4,6 +4,7 @@ Use a local development instance only. The examples deliberately block two sessi
 
 | Script | Database | Scenario |
 | --- | --- | --- |
+| [NestedDeadlock.sql](NestedDeadlock.sql) | ISL_Develop_DEV | Two procedures wait through View_Amounts → fn_ById → View_TableBC → TableB. |
 | [JoinedObjectDeadlocks.sql](JoinedObjectDeadlocks.sql) | ISL_Develop_DEV | Two procedure pairs join TableA to a view or inline TVF over TableB and TableC. Both contend on TableB keys. |
 | [KeyDeadlocks.sql](KeyDeadlocks.sql) | ISL_Develop_DEV | Stored procedure and ad hoc key waits, adapted from the Stamp simulations with a separate demo table |
 | [PageConversionDemo.sql](PageConversionDemo.sql) | tempdb | IX to S page conversion |
