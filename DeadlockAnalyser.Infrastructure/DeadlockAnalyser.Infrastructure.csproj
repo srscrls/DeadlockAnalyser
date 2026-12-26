@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <ProjectReference Include="../DeadlockAnalyser.Core/DeadlockAnalyser.Core.csproj" />
     <ProjectReference Include="../DeadlockAnalyser.Parsing/DeadlockAnalyser.Parsing.csproj" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.4" />
