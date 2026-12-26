@@ -1,6 +1,6 @@
-﻿using System.Xml;
 using System.Xml.Linq;
-using DeadlockAnalyser.Core;
+using System.Xml;
+using DeadlockAnalyser.Core.Models;
 
 namespace DeadlockAnalyser.Parsing;
 

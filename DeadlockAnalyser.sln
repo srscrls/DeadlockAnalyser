@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeadlockAnalyser.Parsing", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeadlockAnalyser.Tests", "DeadlockAnalyser.Tests\DeadlockAnalyser.Tests.csproj", "{95F856F7-9E5E-4C2B-97D8-EB9E7A0DE5C3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeadlockAnalyser.Infrastructure", "DeadlockAnalyser.Infrastructure\DeadlockAnalyser.Infrastructure.csproj", "{03247515-C40D-4656-B4B8-57496135A3CE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -69,6 +71,18 @@ Global
 		{95F856F7-9E5E-4C2B-97D8-EB9E7A0DE5C3}.Release|x64.Build.0 = Release|Any CPU
 		{95F856F7-9E5E-4C2B-97D8-EB9E7A0DE5C3}.Release|x86.ActiveCfg = Release|Any CPU
 		{95F856F7-9E5E-4C2B-97D8-EB9E7A0DE5C3}.Release|x86.Build.0 = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|x64.Build.0 = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Debug|x86.Build.0 = Debug|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|x64.ActiveCfg = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|x64.Build.0 = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|x86.ActiveCfg = Release|Any CPU
+		{03247515-C40D-4656-B4B8-57496135A3CE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

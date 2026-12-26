@@ -1,0 +1,147 @@
+using System.Data;
+using System.Globalization;
+using DeadlockAnalyser.Core.Interfaces;
+using DeadlockAnalyser.Core.Models;
+using DeadlockAnalyser.Core.Resources.Keys;
+using DeadlockAnalyser.Core.Resources;
+using DeadlockAnalyser.Infrastructure.SqlServer.Connections;
+
+namespace DeadlockAnalyser.Infrastructure.SqlServer.Resources;
+
+public sealed class KeyRecordReader(ISqlConnectionFactory connections) : IKeyRecordReader
+{
+    // %%lockres%% is undocumented and can require a scan. Restrict it to small,
+    // rowstore partitions with either a clustered locator or a heap RID.
+    // Read both sets of key columns because sys.index_columns can omit implicit locators.
+    private static readonly string Verify = SqlText.Read("GetIndexMetadata");
+
+    public async Task<(KeyCandidate? Key, string Report, Dictionary<string, string> Columns)> ReadAsync(string server, string database,
+        DeadlockGraph graph, ResourceLocator target, bool fullRow, CancellationToken token, DatabaseMapping? mapping = null)
+    {
+        var hash = KeyLock.Hash(graph, target);
+        var rid = HeapRid.Address(graph, target);
+        if ((rid == null && (hash == null || target.Resource.IndexName == null)) ||
+            target.Database == null || target.Schema == null || target.Table == null ||
+            string.IsNullOrWhiteSpace(server) ||
+            !string.Equals(target.Database, database, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Requires the captured database, table, HoBT and a valid RID or index key hash.");
+        // Parse the wait against its original DB ID before validating the destination.
+        if (mapping != null)
+        {
+            target = mapping.Resolve(target, server);
+            database = mapping.Target;
+        }
+        await using var connection = connections.Connect(server, database);
+        await connection.OpenAsync(token).ConfigureAwait(false);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandTimeout = 10;
+        cmd.CommandText = Verify;
+        cmd.Parameters.Add("@db", SqlDbType.Int).Value = target.DatabaseId!.Value;
+        cmd.Parameters.Add("@hobt", SqlDbType.BigInt).Value = target.HobtId!.Value;
+        cmd.Parameters.Add("@object", SqlDbType.Int).Value = (object?)target.ObjectId ?? DBNull.Value;
+        cmd.Parameters.Add("@schema", SqlDbType.NVarChar, 4000).Value = target.Schema;
+        cmd.Parameters.Add("@table", SqlDbType.NVarChar, 4000).Value = target.Table;
+        cmd.Parameters.Add("@index", SqlDbType.NVarChar, 4000).Value = rid == null ? target.Resource.IndexName! : DBNull.Value;
+        var keys = new List<string>();
+        string? table = null, index = null, indexColumns = null;
+        string? filter = null, partition = null;
+        int partitionNumber = 0;
+        bool nonUniqueClustered = false, clusteredAccess = false;
+        bool hasAccessKey = false, hasLocator = false;
+        await using (var catalog = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false))
+        {
+            while (await catalog.ReadAsync(token).ConfigureAwait(false))
+            {
+                if (catalog.GetInt64(3) > 100_000)
+                    return (null, "Lookup skipped. The index partition exceeds the 100,000 estimated row scan limit.", []);
+                // Use the partition scheme of the captured index, even for nonaligned indexes.
+                if (table == null && !catalog.IsDBNull(10))
+                {
+                    if (catalog.IsDBNull(11) || catalog.IsDBNull(12))
+                        return (null, "Partition metadata is unavailable.", []);
+                    partition = $"$PARTITION.{catalog.GetString(11)}({catalog.GetString(12)}) = @partition";
+                    partitionNumber = catalog.GetInt32(9);
+                }
+                if (table == null && catalog.GetBoolean(7))
+                {
+                    filter = IndexFilter.Predicate(catalog.IsDBNull(8) ? null : catalog.GetString(8));
+                    if (filter == null)
+                        return (null, "Filtered index lookup skipped. The filter definition is unavailable or unsupported.", []);
+                }
+                table = $"{catalog.GetString(0)}.{catalog.GetString(1)}";
+                if (rid != null)
+                {
+                    // INDEX(0) forces the heap. Its lock resource is file:page:slot.
+                    index = "0";
+                    continue;
+                }
+                if (!catalog.IsDBNull(15)) indexColumns = catalog.GetString(15);
+                index = catalog.GetString(4);
+                hasLocator |= catalog.GetInt32(13) == 0;
+                nonUniqueClustered = catalog.GetInt32(13) == 1 && !catalog.GetBoolean(14);
+                clusteredAccess = catalog.GetInt32(6) == 1;
+                int columnIndex = catalog.GetInt32(5);
+                hasAccessKey |= columnIndex == catalog.GetInt32(6);
+                hasLocator |= columnIndex == 1;
+                // A clustered key column can already be part of the nonclustered index.
+                string column = catalog.GetString(2);
+                if (!keys.Contains(column)) keys.Add(column);
+            }
+        }
+        if (table == null || index == null || (rid == null && (!hasAccessKey || !hasLocator)))
+            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a heap or a rowstore table with a clustered index.", []);
+
+        // Use catalog-quoted names and the regenerated predicate, never captured SQL.
+        // A literal predicate lets the optimizer prove that the forced index covers the query.
+        string restriction = filter == null ? "" : $"({filter}) AND ";
+        // The same row has a different lock hash in each index. Force the captured
+        // index for both the initial key lookup and the on-demand full record.
+        string projection = fullRow || rid != null ? "*" : string.Join(", ", keys);
+        cmd.Parameters.Clear();
+        if (partition != null)
+        {
+            restriction += partition + " AND ";
+            cmd.Parameters.Add("@partition", SqlDbType.Int).Value = partitionNumber;
+        }
+        cmd.Parameters.Add("@lockResource", SqlDbType.VarChar, 32).Value = rid ?? $"({hash})";
+        cmd.CommandText = $"""
+            SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, QUOTED_IDENTIFIER ON;
+            SET NUMERIC_ROUNDABORT OFF;
+            SELECT TOP (2) {projection} FROM {table} WITH (INDEX({index}))
+            WHERE {restriction}%%lockres%% = @lockResource
+            OPTION (MAXDOP 1{(filter == null && partition == null ? "" : ", RECOMPILE")})
+            """;
+        await using var rows = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
+        if (!await rows.ReadAsync(token).ConfigureAwait(false))
+            return (null, "No current match. The row may have changed, been deleted or be invisible to this login.", []);
+        var fields = new List<string>();
+        var columns = new Dictionary<string, string>(StringComparer.Ordinal);
+        var keyFields = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i < rows.FieldCount; i++)
+        {
+            string value = rows[i] switch
+            {
+                DBNull => "NULL",
+                byte[] bytes => $"[{bytes.Length} bytes]",
+                var v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? ""
+            };
+            var name = rows.GetName(i);
+            var quoted = "[" + name.Replace("]", "]]") + "]";
+            columns[name] = rows[i] is byte[] bytesValue ? "0x" + Convert.ToHexString(bytesValue) : value;
+            fields.Add($"{name} = {(value.Length > 500 ? value[..500] + "…" : value)}");
+            if (keys.Contains(quoted)) keyFields[quoted] = $"{name} = {columns[name]}";
+        }
+        if (await rows.ReadAsync(token).ConfigureAwait(false))
+            return (null, "Multiple rows match the lock resource. The record cannot be identified uniquely.", []);
+        if (rid != null)
+            return (new KeyCandidate($"RID {rid}"), $"Current heap row at {rid}. Physical slots can be reused.", columns);
+        if (keys.Any(k => !keyFields.ContainsKey(k))) return (null, "The key columns have changed. Resolve keys again.", []);
+        // A duplicate clustered value alone cannot identify the row. Both reads use
+        // the captured hash and reject multiple matches before exposing a candidate.
+        var candidate = new KeyCandidate(string.Join(" · ", keys.Select(k => keyFields[k])),
+            nonUniqueClustered ? hash : null, nonUniqueClustered && clusteredAccess, indexColumns);
+        return (candidate, $"One current candidate · {table} · {index} · ({hash})\nKey columns: {string.Join(", ", keys)}\n" +
+            "A hash match cannot prove historical identity. Data may have changed.\n\n" +
+            string.Join("\n", fields), columns);
+    }
+}

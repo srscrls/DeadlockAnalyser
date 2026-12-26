@@ -1,11 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\DeadlockAnalyser.Parsing\DeadlockAnalyser.Parsing.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.4" />
+    <ProjectReference Include="../DeadlockAnalyser.Core/DeadlockAnalyser.Core.csproj" />
+    <ProjectReference Include="../DeadlockAnalyser.Infrastructure/DeadlockAnalyser.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
   </ItemGroup>
 
   <PropertyGroup>

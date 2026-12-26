@@ -1,0 +1,412 @@
+<Window x:Class="DeadlockAnalyser.Shell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Deadlock Analyser" Width="1210" Height="800" MinWidth="820" MinHeight="560"
+        Background="#EFF4F7" Foreground="#183249" FontSize="14">
+    <Window.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E2EAF0"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D4DFE6"/>
+            <Setter Property="RowHeight" Value="32"/>
+            <Setter Property="MinColumnWidth" Value="64"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Padding" Value="4,8"/>
+            <Setter Property="Background" Value="#E0EBF1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Padding" Value="12,8"/>
+        </Style>
+        <Style x:Key="InlineLink" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="#075889"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="3,2">
+                            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis"
+                                       FontWeight="SemiBold" TextDecorations="Underline"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Label" Property="TextDecorations" Value="{x:Null}"/>
+                                <Setter Property="Foreground" Value="#334D61"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#00695B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="22">
+        <DockPanel DockPanel.Dock="Top">
+            <Button x:Name="OpenButton" DockPanel.Dock="Right" Click="OpenFile" Padding="20,10"
+                    Background="#12655E" Foreground="White" BorderThickness="0" Content="_Open deadlock files..."/>
+            <Button x:Name="SqlButton" DockPanel.Dock="Right" Click="OpenEvents" Content="_SQL Server…" Margin="0,0,8,0" Padding="14,7"/>
+            <TextBlock FontSize="26" FontWeight="SemiBold" Text="Deadlock Analyser"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" x:Name="Status" Margin="0,8,0,16" TextWrapping="Wrap"
+                   Text="Open a SQL Server .xdl or .xml file to inspect its graphs."/>
+        <ComboBox DockPanel.Dock="Top" x:Name="Summary" DisplayMemberPath="Label" Padding="10,8"
+                  Margin="0,0,0,14" SelectionChanged="SelectGraph"/>
+        <TabControl x:Name="Views">
+        <TabItem x:Name="OverviewTab" Header="_Overview">
+            <ContentControl x:Name="OverviewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </TabItem>
+        <TabItem x:Name="ProcessesTab" Header="_Processes">
+            <Grid Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="4*" MinHeight="100"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="5*" MinHeight="130"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="5*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
+                <DataGrid RowHeight="62" x:Name="Workers" Grid.ColumnSpan="3">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="76"/>
+                        <DataGridTextColumn Header="SPID" Binding="{Binding Process.Spid}" Width="65"/>
+                        <DataGridTextColumn x:Name="WorkerEcid" Header="ECID" Binding="{Binding Process.Ecid}" Width="65"/>
+                        <DataGridTemplateColumn Header="Stored procedure / SQL" Width="*" MinWidth="305" SortMemberPath="Procedure">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="5,4">
+                                        <TextBlock Text="{Binding DisplayProcedure}" ToolTip="{Binding Procedure}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Preview}" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" MaxHeight="33" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Wait (ms)" Binding="{Binding WaitTime}" Width="90"/>
+                        <DataGridTextColumn Header="Database" Binding="{Binding Database}" Width="130"/>
+                        <DataGridTextColumn Header="Wait resource" Binding="{Binding Wait}" Width="210"/>
+                        <DataGridTextColumn Header="Application" Binding="{Binding Process.Application}" Width="175"/>
+                        <DataGridTextColumn Header="Process ID" Binding="{Binding Process.Id}" Width="180"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+                <GridSplitter Grid.Row="2" Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#CCD9E1"/>
+                <DockPanel Grid.Row="2">
+                    <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Click="InspectProcess" Content="Inspect SQL and locks…" Padding="10,4" Margin="0,0,0,6"/>
+                    <TextBox x:Name="SqlText" Text="{Binding SelectedItem.Sql, ElementName=Workers, Mode=OneWay}" IsReadOnly="True"
+                             FontFamily="Consolas" Padding="10" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                </DockPanel>
+                <DataGrid x:Name="ProcessFields" ItemsSource="{Binding SelectedItem.Process.Attributes, ElementName=Workers}" Grid.Row="2" Grid.Column="2">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Attribute" Binding="{Binding Key}" Width="145"/>
+                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </TabItem>
+        <TabItem x:Name="ResourcesTab" Header="_Resources and exchanges">
+            <Grid Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="4*" MinHeight="100"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="5*" MinHeight="130"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="5*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
+                <DataGrid x:Name="Locks" Grid.ColumnSpan="3" SelectionChanged="SelectResource" RowHeight="56">
+                    <DataGrid.Resources>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E5F1FA"/>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#183249"/>
+                        <Style x:Key="ResourceValue" TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                        </Style>
+                    </DataGrid.Resources>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Resource" Width="Auto" MinWidth="265" MaxWidth="360" SortMemberPath="Item.Resource.Type">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel VerticalAlignment="Center" Margin="3,0,6,0">
+                                        <Button Style="{StaticResource InlineLink}" Content="{Binding Item.Label}" Click="OpenResource"
+                                                IsEnabled="{Binding Item.CanOpen}" ToolTipService.ShowOnDisabled="True"
+                                                ToolTip="{Binding Item.Resource.Id}"/>
+                                        <Border Padding="7,3" Margin="6,0,0,0" CornerRadius="4" HorizontalAlignment="Left">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#E5F1FA"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding KeyValue}" Value="{x:Null}">
+                                                            <Setter Property="Background" Value="#EDF1F4"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Badge}" ToolTip="{Binding Badge}" Foreground="#184F72"
+                                                       FontSize="13" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Object / wait type" Width="*" MinWidth="240" SortMemberPath="Item.ObjectTitle">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="4,0,8,0" VerticalAlignment="Center" ToolTip="{Binding Item.Target}">
+                                        <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Item.ObjectTitle}" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Item.ObjectContext}" FontSize="12" Foreground="#456078"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" Header="Index / waiter type" Binding="{Binding Item.Detail}" Width="158"/>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" x:Name="ResourceNode" Header="Node" Binding="{Binding Item.Resource.NodeId}" Width="65"/>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" Header="Mode" Binding="{Binding Item.Mode}" Width="64"/>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" Header="Owners" Binding="{Binding Item.Resource.Owners.Length}" Width="68"/>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" Header="Waiters" Binding="{Binding Item.Resource.Waiters.Length}" Width="68"/>
+                        <DataGridTextColumn ElementStyle="{StaticResource ResourceValue}" Header="Resource ID" Binding="{Binding Item.Resource.Id}" Width="165"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+                <GridSplitter Grid.Row="2" Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#CCD9E1"/>
+                <DataGrid Grid.Row="2" x:Name="Requests" RowHeight="52">
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="DataGridCell">
+                                        <Border Background="{TemplateBinding Background}" Padding="4,0">
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#E5F1FA"/>
+                                    <Setter Property="Foreground" Value="#183249"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.CellStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="72"/>
+                        <DataGridTextColumn Header="SPID" Binding="{Binding Participant.Process.Spid}" Width="64"/>
+                        <DataGridTextColumn x:Name="RequestEcid" Header="ECID" Binding="{Binding Participant.Process.Ecid}" Width="64"/>
+                        <DataGridTextColumn Header="Mode" Binding="{Binding Request.Mode}" Width="64"/>
+                        <DataGridTemplateColumn Header="Procedure / SQL and process ID" Width="*" MinWidth="215" SortMemberPath="ProcedureLabel">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <Button Style="{StaticResource InlineLink}" Content="{Binding ProcedureLabel}"
+                                                ToolTip="{Binding ProcedureLabel}" IsEnabled="{Binding CanInspect}" Click="InspectRequest"/>
+                                        <TextBlock Text="{Binding ProcessLabel}" FontSize="12" Margin="3,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn x:Name="RequestActivity" Header="Activity" Binding="{Binding Activity}" Width="120"/>
+                        <DataGridTextColumn x:Name="RequestType" Header="Request" Binding="{Binding Request.RequestType}" Width="85"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <DataGrid x:Name="ResourceFields" ItemsSource="{Binding SelectedItem.Item.Resource.Attributes, ElementName=Locks}" Grid.Row="2" Grid.Column="2">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Attribute" Binding="{Binding Key}" Width="145"/>
+                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </TabItem>
+        <TabItem Header="_Analysis">
+            <DockPanel Margin="14">
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <ComboBox x:Name="AnalysisPicker" Width="340" Padding="9,6" SelectionChanged="AnalyseSelection"/>
+                    <Button x:Name="AnalysisGraph" Content="View cycle in Overview" Padding="12,5" Margin="8,0" Click="InspectCycle"/>
+                </WrapPanel>
+                <TextBlock x:Name="AnalysisNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <ScrollViewer x:Name="Report" VerticalScrollBarVisibility="Auto" Background="#F1F5F9">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                        </Style>
+                        <Style x:Key="PanelCard" TargetType="Border">
+                            <Setter Property="Background" Value="White"/>
+                            <Setter Property="BorderBrush" Value="#D5E0E9"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="CornerRadius" Value="7"/>
+                            <Setter Property="Padding" Value="12"/>
+                        </Style>
+                    </ScrollViewer.Resources>
+                    <StackPanel Margin="14,10">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Victim}" Background="#FFE2E4" Foreground="#A32537" FontWeight="SemiBold" VerticalAlignment="Center" Padding="8,4">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Victim}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <WrapPanel>
+                                <TextBlock Text="{Binding Title}" FontSize="23" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Confidence}" Background="#DBF3EC" Foreground="#056758" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" Padding="8,4"/>
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Summary}" Margin="0,5,0,12"/>
+                        <Border Style="{StaticResource PanelCard}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <UniformGrid Columns="3" Margin="5,0" TextElement.FontWeight="SemiBold" TextElement.Foreground="#557086">
+                                        <TextBlock Text="Worker / Procedure"/><TextBlock Text="Held / Owner"/><TextBlock Text="Requested"/>
+                                    </UniformGrid>
+                                    <ItemsControl ItemsSource="{Binding Workers}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <UniformGrid Columns="3">
+                                                    <StackPanel Margin="5,3">
+                                                        <TextBlock Text="{Binding Worker}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Procedure}" TextWrapping="Wrap" FontSize="13"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Held}" TextWrapping="Wrap" Foreground="#11614C" Background="#E1F5ED" Margin="2" Padding="7"/>
+                                                    <TextBlock Text="{Binding Requested}" TextWrapping="Wrap" Foreground="#8D4900" Background="#FFF0D7" Margin="2" Padding="7"/>
+                                                </UniformGrid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="#DCE4ED" Margin="12,0,0,0" Padding="14,0,0,0">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="EVIDENCE" FontWeight="SemiBold" FontSize="12" Foreground="#557086"/>
+                                        <TextBlock Text="{Binding EvidenceTitle}" FontWeight="SemiBold" Margin="0,4"/>
+                                        <TextBlock Text="{Binding Evidence}" Foreground="#486078"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="Recommended changes" FontWeight="SemiBold" FontSize="18" Margin="0,14,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Advice}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,7">
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource PanelCard}">
+                                                <Setter Property="Padding" Value="10,8"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExpanded, ElementName=Recommendation}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="#227BB4"/>
+                                                        <Setter Property="BorderThickness" Value="4,1,1,1"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Expander x:Name="Recommendation" IsExpanded="{Binding Expanded, Mode=OneTime}" HorizontalContentAlignment="Stretch">
+                                            <Expander.Header>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="#214C71" FontSize="15"/>
+                                            </Expander.Header>
+                                            <StackPanel Margin="8,7,8,3">
+                                                <TextBlock Text="{Binding Reason}" TextWrapping="Wrap"/>
+                                                <StackPanel Margin="0,8">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Code}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <TextBlock Text="{Binding Label}" Foreground="#557086" FontWeight="SemiBold" FontSize="13"/>
+                                                    <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" Background="#EFF5FA" Foreground="#18517B" Padding="10" BorderThickness="0" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                                <TextBlock TextWrapping="Wrap" Margin="0,5,0,0"><Run Text="Verify    " Foreground="#985400" FontWeight="SemiBold"/><Run Text="{Binding Check, Mode=OneWay}"/></TextBlock>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </TabItem>
+        <TabItem x:Name="ComparisonTab" Header="_Compare">
+            <Grid Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="2*" MinHeight="84"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*" MinHeight="90"/>
+                </Grid.RowDefinitions>
+                <DataGrid x:Name="Patterns" SelectionChanged="SelectPattern">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Graphs" Width="88" Binding="{Binding Count}"/>
+                        <DataGridTextColumn Header="Pattern" Width="165" Binding="{Binding Category}"/>
+                        <DataGridTextColumn Header="Repeated in distinct graphs" Width="*" Binding="{Binding Value}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+                <StackPanel Grid.Row="2">
+                    <TextBox x:Name="PatternText" IsReadOnly="True" BorderThickness="0" MaxHeight="56"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="#12655E"/>
+                    <TextBlock x:Name="CompareHint" Margin="0,4" Text="Open multiple files with Ctrl or Shift to compare."/>
+                </StackPanel>
+                <UniformGrid Grid.Row="3" Columns="2" Margin="0,4,0,10">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" x:Name="InspectLeft" IsEnabled="False" Padding="8,4"
+                                Margin="4,0" Click="InspectMatch" Content="View graph"/>
+                        <ComboBox x:Name="LeftGraph" DisplayMemberPath="Label" Padding="6" SelectionChanged="CompareGraphs"/>
+                    </DockPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" x:Name="InspectRight" IsEnabled="False" Padding="8,4"
+                                Margin="4,0" Click="InspectMatch" Content="View graph"/>
+                        <ComboBox x:Name="RightGraph" DisplayMemberPath="Label" Padding="6" SelectionChanged="CompareGraphs"/>
+                    </DockPanel>
+                </UniformGrid>
+                <DataGrid Grid.Row="4" x:Name="Difference" RowHeight="NaN" CanUserSortColumns="False">
+                    <DataGrid.Resources>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                            <Setter Property="Padding" Value="5"/>
+                        </Style>
+                    </DataGrid.Resources>
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Result}" Value="Different">
+                                    <Setter Property="Background" Value="#FFF4DA"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Field" Width="135" Binding="{Binding Field}"/>
+                        <DataGridTextColumn Header="Left graph" Width="*" Binding="{Binding Left}"/>
+                        <DataGridTextColumn Header="Right graph" Width="*" Binding="{Binding Right}"/>
+                        <DataGridTextColumn Header="Result" Width="95" Binding="{Binding Result}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

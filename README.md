@@ -1,5 +1,7 @@
 # DeadlockAnalyser
 
+See the [solution guide](Architecture.md) for feature folders, interfaces, SQL queries and dependency injection.
+
 ## Resolve against a restored database
 
 In Overview, tick **Use restored database** for the selected deadlock. Select a server (including (localdb)\MSSQLLocalDB), choose **List databases**, select the restored copy and click **Verify and resolve**. The application checks available object, index and HoBT metadata before reading keys and SQL definitions. The amber mapping label shows the original and target database names and IDs. Click it to change the copy or untick the option to return to the original server.

@@ -1,0 +1,79 @@
+<Window xmlns:local="clr-namespace:DeadlockAnalyser.Shared" x:Class="DeadlockAnalyser.Inspection.SqlInspector"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SQL and lock inspection" Width="1250" Height="760" MinWidth="850" MinHeight="520"
+        WindowStartupLocation="CenterOwner" Background="#F2F6F9" Foreground="#183249" FontSize="14">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="270"/><ColumnDefinition Width="8"/><ColumnDefinition Width="3*" MinWidth="260"/></Grid.ColumnDefinitions>
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <TextBlock Text="Call stack" FontSize="18" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                    <Button x:Name="ExpandAll" Content="Expand all" Click="ToggleFrames" Padding="8,3"/>
+                    <Button x:Name="CollapseAll" Content="Collapse all" Click="ToggleFrames" Padding="8,3" Margin="6,0"/>
+                </WrapPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Name="LoadSql" Content="Load SQL…" Click="LoadSource" Padding="14,5"
+                            Foreground="White" Background="#12655E" Margin="8,0,0,0"/>
+                    <ComboBox Name="FramePicker" Padding="7,5"/>
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Top" Name="SourceBar" TextElement.FontSize="13" Margin="0,0,0,9"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="Frames"/>
+                </ScrollViewer>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#CCD9E1"/>
+            <DockPanel Grid.Column="2" Margin="10,0,0,0">
+                <Grid x:Name="LockLegend" DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="45*"/>
+                        <ColumnDefinition Width="55*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <Grid.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="4"/>
+                            <Setter Property="Padding" Value="9,5"/>
+                        </Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                            <Setter Property="FontSize" Value="13"/>
+                        </Style>
+                    </Grid.Resources>
+                    <Border Background="{x:Static local:LockColors.Held}" Margin="0,0,5,0">
+                        <TextBlock Text="Likely acquisition" Foreground="{x:Static local:LockColors.HeldText}"/>
+                    </Border>
+                    <Border Grid.Column="1" Background="{x:Static local:LockColors.Frame}">
+                        <TextBlock Text="Matched frame" Foreground="#5E5315"/>
+                    </Border>
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{x:Static local:LockColors.Requested}" Margin="0,5,0,0">
+                        <TextBlock Text="Likely requested" Foreground="{x:Static local:LockColors.RequestedText}"/>
+                    </Border>
+                </Grid>
+                <TextBlock DockPanel.Dock="Top" Text="Why these locks?" FontWeight="SemiBold" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,5,0,10"
+                    x:Name="Advice"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="Reasons">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="White" Margin="0,0,0,9" CornerRadius="5" Tag="{Binding Entry}"
+                                        MouseEnter="FocusResource" MouseLeave="ClearResource">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Padding="10,7"
+                                                   Foreground="{Binding Ink}" Background="{Binding Fill}"/>
+                                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="10,6"/>
+                                        <Expander Header="Lock details" Margin="8,5" HorizontalContentAlignment="Stretch"
+                                                  Tag="{Binding Entry}" Expanded="ExpandLockDetails"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>
