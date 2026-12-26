@@ -8,7 +8,6 @@ using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources;
 using DeadlockAnalyser.Core.Sources;
 using DeadlockAnalyser.Shared.Dialogs;
-using DeadlockAnalyser.Shared.SqlRendering;
 using DeadlockAnalyser.Shared;
 
 namespace DeadlockAnalyser.Sources;
@@ -101,7 +100,6 @@ public partial class SqlSourceWindow : Window
         var result = model.Validation;
         FileNameBox.Text = model.FileLabel;
         ApplyButton.IsEnabled = ToggleButton.IsEnabled = result.Selection != null;
-        Preview.Children.Clear();
         Status.Text = result.Message;
         Status.ToolTip = result.Message;
         (MessageBoxArea.Background, Status.Foreground) = result.Preview?.Match switch
@@ -112,14 +110,7 @@ public partial class SqlSourceWindow : Window
             null => (Brushes.AliceBlue, Brushes.DarkSlateGray),
             _ => (LockColors.Held, LockColors.HeldText)
         };
-        if (result.Preview is { } sql)
-        {
-            var editor = new RichTextBox { IsReadOnly = true, FontFamily = new FontFamily("Consolas"),
-                BorderThickness = new Thickness(0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            var starts = SqlSourceRenderer.Render(sql, editor, new SqlHighlights(), [], preview: true);
-            Preview.Children.Add(new SqlLineNumbers(editor, starts, sql));
-            Preview.Children.Add(editor);
-        }
+        Preview.ShowPreview(result.Preview);
     }
 
     private void ClearPaste(object sender, RoutedEventArgs e) => PasteBox.Clear();

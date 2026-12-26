@@ -9,11 +9,10 @@ namespace DeadlockAnalyser.Shared.SqlRendering;
 
 internal static class SqlSourceRenderer
 {
-    internal static List<TextPointer> Render(SqlInspection sql, RichTextBox SourceText, SqlHighlights highlights, LockEntry[] requests, int? focus = null, bool preview = false)
+    internal static (List<TextPointer> Starts, Run? Anchor) Render(SqlInspection sql, FlowDocument document, SqlHighlights highlights, LockEntry[] requests, int? focus = null, bool preview = false)
     {
-        SourceText.Document.Blocks.Clear();
         var paragraph = new Paragraph { Margin = new Thickness(0) };
-        SourceText.Document.Blocks.Add(paragraph);
+        document.Blocks.Add(paragraph);
         var starts = new List<TextPointer> { paragraph.ContentStart.GetPositionAtOffset(0, LogicalDirection.Backward)! };
         var cuts = sql.Hits.SelectMany(h => new[] { h.Offset, h.Offset + h.Length })
             .Concat(sql.Acquisitions.SelectMany(x => new[] { x.Start, x.End }))
@@ -80,13 +79,6 @@ internal static class SqlSourceRenderer
             if (focus == null && statement && matches.Length > 0) resource ??= run;
         }
         if (sql.Text.Length == 0) paragraph.Inlines.Add("No SQL captured for this frame.");
-        SourceText.ScrollToHome();
-        first = resource ?? first;
-        if (first != null) SourceText.Loaded += (_, _) =>
-        {
-            if (first.Parent == paragraph && paragraph.Parent == SourceText.Document)
-                first.BringIntoView();
-        };
-        return starts;
+        return (starts, resource ?? first);
     }
 }

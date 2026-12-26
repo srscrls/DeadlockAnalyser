@@ -84,7 +84,7 @@ SQL inspection and Walkthrough each own an [InspectionService](DeadlockAnalyser.
 
 ## SQL and lock inspection
 
-[SqlInspectorViewModel](DeadlockAnalyser.ViewModels/Inspection/SqlInspectorViewModel.cs) owns the selected frame, expansion state, inspection lifetime and source refresh. [InspectionFrameViewModel](DeadlockAnalyser.ViewModels/Inspection/InspectionFrameViewModel.cs) supplies the heading, matching lock summaries, scopes and SQL for one frame. [InspectionFrameView](DeadlockAnalyser.Wpf/Inspection/InspectionFrameView.xaml) renders that frame and its line gutter.
+[SqlInspectorViewModel](DeadlockAnalyser.ViewModels/Inspection/SqlInspectorViewModel.cs) owns the selected frame, expansion state, inspection lifetime and source refresh. [InspectionFrameViewModel](DeadlockAnalyser.ViewModels/Inspection/InspectionFrameViewModel.cs) supplies the heading, matching lock summaries, scopes and SQL for one frame. [InspectionFrameView](DeadlockAnalyser.Wpf/Inspection/InspectionFrameView.xaml) renders the frame heading and delegates SQL display to the shared viewer.
 
 Each [LockReasonViewModel](DeadlockAnalyser.ViewModels/Inspection/LockReasonViewModel.cs) provides a lock heading and statement summary. Expanding a reason creates its [LockDetailsViewModel](DeadlockAnalyser.ViewModels/Inspection/LockDetailsViewModel.cs) and [LockDetailsView](DeadlockAnalyser.Wpf/Inspection/LockDetailsView.xaml) on demand. Conflict rules and mode explanations remain in Core. The window coordinates focus, hover highlighting, scrolling and the SQL source dialog.
 
@@ -94,7 +94,7 @@ Each [LockReasonViewModel](DeadlockAnalyser.ViewModels/Inspection/LockReasonView
 
 [WalkthroughPaneViewModel](DeadlockAnalyser.ViewModels/DeadlockWalkthrough/WalkthroughPaneViewModel.cs) selects the active frame, chooses between a single frame, separate acquisition and waiting statements, or dependency SQL, and supplies both resource cards. Loading SQL refreshes the affected worker while preserving the step and frame selections.
 
-[WalkthroughWindow](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughWindow.xaml) coordinates the two panes and their hover highlights. [WalkthroughCardView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughCardView.xaml) provides resource links. [WalkthroughStatementView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughStatementView.xaml) renders SQL, statement headers, line numbers and scrolling. See [WalkthroughViewModelTests](DeadlockAnalyser.Tests/ViewModels/WalkthroughViewModelTests.cs) for playback and source selection scenarios.
+[WalkthroughWindow](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughWindow.xaml) coordinates the two panes and their hover highlights. [WalkthroughCardView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughCardView.xaml) provides resource links. [WalkthroughStatementView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughStatementView.xaml) renders statement headers and passes the current statement to the shared viewer. See [WalkthroughViewModelTests](DeadlockAnalyser.Tests/ViewModels/WalkthroughViewModelTests.cs) for playback and source selection scenarios.
 
 ## Adding another external reader
 
@@ -110,3 +110,12 @@ cancellation and validation. The WPF window handles the file picker and renders 
 Use `SqlSource.Type` and `SqlObjectAddress` for decisions. `Kind` and `Detail` are display labels.
 Captured SQL explicitly overrides automatic loading. A table and an unavailable module definition
 can also have no SQL text. Manual reads of a mapped restore check its expected database ID.
+
+## Shared SQL viewer
+
+[SqlViewer](DeadlockAnalyser.Wpf/Shared/SqlRendering/SqlViewer.xaml.cs) hosts the read-only editor
+and optional line gutter for inspection frames, walkthrough statements and SQL source previews.
+It owns scroll positioning and subscribes to editor events once per viewer.
+`SqlSourceRenderer` builds the document and returns line positions and the preferred scroll target.
+`SqlLineNumbers` draws the gutter and transaction markers. Each inspection window or walkthrough
+pane shares a `SqlHighlights` instance across its viewers so resource hover can span frames.

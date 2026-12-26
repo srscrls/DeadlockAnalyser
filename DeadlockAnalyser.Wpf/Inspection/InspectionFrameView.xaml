@@ -1,5 +1,6 @@
 <UserControl x:Class="DeadlockAnalyser.Inspection.InspectionFrameView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:sql="clr-namespace:DeadlockAnalyser.Shared.SqlRendering"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:DeadlockAnalyser.Shared">
     <Expander x:Name="Panel" IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Background="White"
@@ -47,11 +48,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <DockPanel x:Name="Source">
-                <RichTextBox x:Name="Editor" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
-                             FontFamily="Consolas" FontSize="14" MaxHeight="320" MinHeight="64"
-                             Padding="6" BorderThickness="0"/>
-            </DockPanel>
+            <sql:SqlViewer x:Name="Source" FontSize="14" MaxHeight="320" MinHeight="64"/>
         </StackPanel>
     </Expander>
 </UserControl>

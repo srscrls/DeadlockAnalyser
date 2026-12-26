@@ -36,9 +36,6 @@ internal sealed class SqlLineNumbers : FrameworkElement
         Width = numberWidth + scopes.Length * 13;
         ClipToBounds = true;
         IsHitTestVisible = false;
-        editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => InvalidateVisual()));
-        editor.SizeChanged += (_, _) => InvalidateVisual();
-        editor.Loaded += (_, _) => InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
