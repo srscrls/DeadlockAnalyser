@@ -4,6 +4,7 @@ Use a local development instance only. The examples deliberately block two sessi
 
 | Script | Database | Scenario |
 | --- | --- | --- |
+| [NonUniqueBookmarkLookup.sql](NonUniqueBookmarkLookup.sql) | ISL_Develop_DEV | Two rows share CustomerId = 42. The clustered and nonclustered links should both open OrderId = 1, OrderNo = 101, Amount = 100. |
 | [HeapBookmarkLookup.sql](HeapBookmarkLookup.sql) | ISL_Develop_DEV | A nonclustered index seek waits on a heap RID. Both OrderNo = 101 and the RID should open OrderId = 1, Amount = 100. |
 | [PartitionedBookmarkLookup.sql](PartitionedBookmarkLookup.sql) | ISL_Develop_DEV | All three partitions contain OrderNo = 101. Both keys should open OrderId = 1, Amount = 100 in partition 2. |
 | [FilteredBookmarkLookup.sql](FilteredBookmarkLookup.sql) | ISL_Develop_DEV | A filtered nonclustered index seek and clustered key lookup conflict with an update. Expect OrderNo = 101 and OrderId = 1. The inactive row with OrderId = 2 shares that order number and must be excluded. |

@@ -7,14 +7,16 @@ namespace DeadlockAnalyser;
 internal sealed class ResourceGridRow(ResourceDetails item) : INotifyPropertyChanged
 {
     public ResourceDetails Item { get; } = item;
-    public string? Badge => Item.KeyLabel(KeyValue);
+    private KeyCandidate? candidate;
+    public string? Badge => candidate?.Note is { } note ? $"{KeyValue}\n{note}" : Item.KeyLabel(KeyValue);
     public string? KeyValue { get; private set; }
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void UpdateKey(string? value)
+    public void UpdateKey(KeyCandidate? value)
     {
-        if (KeyValue == value) return;
-        KeyValue = value;
+        if (candidate == value) return;
+        candidate = value;
+        KeyValue = value?.Value;
         PropertyChanged?.Invoke(this, new(nameof(Badge)));
         PropertyChanged?.Invoke(this, new(nameof(KeyValue)));
     }

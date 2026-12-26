@@ -136,7 +136,7 @@
                         </Style>
                     </DataGrid.Resources>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Resource" Width="265" SortMemberPath="Item.Resource.Type">
+                        <DataGridTemplateColumn Header="Resource" Width="Auto" MinWidth="265" MaxWidth="360" SortMemberPath="Item.Resource.Type">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <DockPanel VerticalAlignment="Center" Margin="3,0,6,0">

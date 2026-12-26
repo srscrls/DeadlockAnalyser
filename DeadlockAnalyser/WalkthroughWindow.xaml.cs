@@ -9,7 +9,7 @@ public partial class WalkthroughWindow : Window
 {
     private readonly GraphDetails graph;
     private readonly CycleList cycles;
-    private readonly IReadOnlyDictionary<int, string> keys;
+    private readonly IReadOnlyDictionary<int, KeyCandidate> keys;
     private readonly string server;
     private readonly ResolutionCache cache;
     private LockRow[] rows = [];
@@ -21,7 +21,7 @@ public partial class WalkthroughWindow : Window
     internal bool SourceChanged { get; private set; }
 
     internal WalkthroughWindow(GraphDetails graph, CycleList cycles, int selected,
-        IReadOnlyDictionary<int, string> keys, string server, ResolutionCache cache, DeadlockGraph? capture)
+        IReadOnlyDictionary<int, KeyCandidate> keys, string server, ResolutionCache cache, DeadlockGraph? capture)
     {
         InitializeComponent();
         this.graph = graph;

@@ -63,19 +63,51 @@ public class KeyLockTests
         var b = Key("b") with { Owners = [new("a", "X", null)] };
         var graph = new GraphDetails(new DeadlockGraph(["a"], [Worker("a", ""), Worker("b", "")], [a, b]));
         var path = CycleList.Build(graph).Paths.Single();
-        var values = new Dictionary<int, string> { [1] = "Id = 1", [2] = "Id = 2" };
+        var values = new Dictionary<int, KeyCandidate> { [1] = new("Id = 1"), [2] = new("Id = 2") };
         var rows = LockRow.Build(graph, path, values);
         var steps = WalkthroughStep.Build(rows);
         for (int i = 0; i < steps.Length; i++)
         {
             var visible = WalkthroughStep.Reveal(rows, steps, i).SelectMany(r => r.Held.Concat(r.Requested)).ToArray();
             Assert.That(visible, Has.Length.EqualTo(i + 1));
-            Assert.That(visible.All(e => e.KeyValue == values[e.Number]), Is.True);
+            Assert.That(visible.All(e => e.Candidate == values[e.Number]), Is.True);
         }
         Assert.That(rows[0].Held.Single().KeyValue, Is.EqualTo(rows[1].Requested.Single().KeyValue));
         Assert.That(rows[1].Held.Single().KeyValue, Is.EqualTo(rows[0].Requested.Single().KeyValue));
         Assert.That(LockRow.Build(graph).SelectMany(r => r.Held.Concat(r.Requested)).All(e => e.KeyValue == null), Is.True);
     }
+    [Test]
+    public void DuplicateClusteredValuesKeepTheirOwnHashesOnBothSides()
+    {
+        var graph = new DeadlockGraph([], [
+            Worker("a", "KEY: 5:72057594000000000 (111111111111)"),
+            Worker("b", "KEY: 5:72057594000000000 (222222222222)")],
+            [Key("a") with { Owners = [new("b", "X", null)] },
+             Key("b") with { Owners = [new("a", "X", null)] }]);
+        var details = new GraphDetails(graph);
+        var cache = new ResolutionCache();
+        foreach (var item in details.Resources)
+            cache.RememberKey(graph, "local", item.Number, new("CustomerId = 42", item.KeyHash, true));
+        var rows = LockRow.Build(details, keyValues: cache.Keys(graph, "local"));
+        foreach (var row in rows)
+        {
+            var held = row.Held.Single();
+            var wait = row.Requested.Single();
+            Assert.That(held.KeyValue, Is.EqualTo(wait.KeyValue));
+            Assert.That(held.Candidate, Is.Not.EqualTo(wait.Candidate));
+            Assert.That(held.Candidate!.Note, Is.EqualTo($"Non-unique key · Hash {held.Resource.KeyHash}"));
+            Assert.That(wait.Candidate!.Hash, Is.EqualTo(wait.Resource.KeyHash));
+        }
+    }
+
+    [Test]
+    public void SecondaryKeyShowsHashWithoutClusteredWarning()
+    {
+        var key = new KeyCandidate("OrderNo = 101 · CustomerId = 42", "36612b00b9a8");
+        Assert.That(key.Note, Is.EqualTo("Hash 36612b00b9a8"));
+        Assert.That(new KeyCandidate("OrderId = 1").Note, Is.Null);
+    }
+
     private static ResourceDetails Heap(params string[] waits)
     {
         var workers = waits.Select((wait, i) => Worker($"w{i}", wait)).ToArray();

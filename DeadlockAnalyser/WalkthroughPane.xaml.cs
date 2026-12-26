@@ -89,7 +89,9 @@ public partial class WalkthroughPane : UserControl
         if (entry.KeyValue != null)
         {
             title = $"{role}   ·   {entry.Reference}   ·   {entry.KeyValue}   ·   {entry.Resource.Resource.IndexName}";
-            detail = $"{entry.DisplayName}   ·   {entry.Resource.Resource.Id}";
+            detail = entry.Candidate?.Note is { } note
+                ? $"{entry.Resource.Table ?? entry.DisplayName}   ·   {note}"
+                : $"{entry.DisplayName}   ·   {entry.Resource.Resource.Id}";
         }
         if (stack.Matches.TryGetValue(entry, out var match))
         {

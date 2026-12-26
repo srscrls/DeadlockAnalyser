@@ -8,12 +8,12 @@ namespace DeadlockAnalyser;
 public static class KeyRecordReader
 {
     // %%lockres%% is undocumented and can require a scan. Restrict it to small,
-    // rowstore partitions with either a unique clustered locator or a heap RID.
+    // rowstore partitions with either a clustered locator or a heap RID.
     // Read both sets of key columns because sys.index_columns can omit implicit locators.
     private const string Verify = """
         SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows,
                QUOTENAME(i.name), ic.index_id, i.index_id, i.has_filter, i.filter_definition,
-               p.partition_number, ps.function_id, QUOTENAME(pf.name), QUOTENAME(pc.name), ci.index_id
+               p.partition_number, ps.function_id, QUOTENAME(pf.name), QUOTENAME(pc.name), ci.index_id, ci.is_unique
         FROM sys.partitions p
         JOIN sys.tables t ON t.object_id=p.object_id
         JOIN sys.schemas s ON s.schema_id=t.schema_id
@@ -22,7 +22,7 @@ public static class KeyRecordReader
         LEFT JOIN sys.partition_functions pf ON pf.function_id=ps.function_id
         LEFT JOIN sys.index_columns pic ON pic.object_id=i.object_id AND pic.index_id=i.index_id AND pic.partition_ordinal=1
         LEFT JOIN sys.columns pc ON pc.object_id=pic.object_id AND pc.column_id=pic.column_id
-        JOIN sys.indexes ci ON ci.object_id=t.object_id AND (ci.type=0 OR (ci.type=1 AND ci.is_unique=1)) AND ci.is_disabled=0
+        JOIN sys.indexes ci ON ci.object_id=t.object_id AND ci.type IN (0,1) AND ci.is_disabled=0
         LEFT JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.key_ordinal>0 AND ic.index_id IN (i.index_id, ci.index_id)
         LEFT JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
         WHERE DB_ID()=@db AND p.hobt_id=@hobt AND s.name=@schema AND t.name=@table
@@ -33,7 +33,7 @@ public static class KeyRecordReader
         """;
 
 
-    internal static async Task<(string? Key, string Report, Dictionary<string, string> Columns)> ReadAsync(string server, string database,
+    internal static async Task<(KeyCandidate? Key, string Report, Dictionary<string, string> Columns)> ReadAsync(string server, string database,
         DeadlockGraph graph, ResourceLocator target, bool fullRow, CancellationToken token)
     {
         var hash = KeyLock.Hash(graph, target);
@@ -58,6 +58,7 @@ public static class KeyRecordReader
         string? table = null, index = null;
         string? filter = null, partition = null;
         int partitionNumber = 0;
+        bool nonUniqueClustered = false, clusteredAccess = false;
         bool hasAccessKey = false, hasLocator = false;
         await using (var catalog = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false))
         {
@@ -88,6 +89,8 @@ public static class KeyRecordReader
                 }
                 index = catalog.GetString(4);
                 hasLocator |= catalog.GetInt32(13) == 0;
+                nonUniqueClustered = catalog.GetInt32(13) == 1 && !catalog.GetBoolean(14);
+                clusteredAccess = catalog.GetInt32(6) == 1;
                 int columnIndex = catalog.GetInt32(5);
                 hasAccessKey |= columnIndex == catalog.GetInt32(6);
                 hasLocator |= columnIndex == 1;
@@ -97,7 +100,7 @@ public static class KeyRecordReader
             }
         }
         if (table == null || index == null || (rid == null && (!hasAccessKey || !hasLocator)))
-            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a heap or a rowstore table with a unique clustered key.", []);
+            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a heap or a rowstore table with a clustered index.", []);
 
         // Use catalog-quoted names and the regenerated predicate, never captured SQL.
         // A literal predicate lets the optimizer prove that the forced index covers the query.
@@ -142,9 +145,13 @@ public static class KeyRecordReader
         if (await rows.ReadAsync(token).ConfigureAwait(false))
             return (null, "Multiple rows match the lock resource. The record cannot be identified uniquely.", []);
         if (rid != null)
-            return ($"RID {rid}", $"Current heap row at {rid}. Physical slots can be reused.", columns);
+            return (new KeyCandidate($"RID {rid}"), $"Current heap row at {rid}. Physical slots can be reused.", columns);
         if (keys.Any(k => !keyFields.ContainsKey(k))) return (null, "The key columns have changed. Resolve keys again.", []);
-        return (string.Join(" · ", keys.Select(k => keyFields[k])), $"One current candidate · {table} · {index} · ({hash})\nKey columns: {string.Join(", ", keys)}\n" +
+        // A duplicate clustered value alone cannot identify the row. Both reads use
+        // the captured hash and reject multiple matches before exposing a candidate.
+        var candidate = new KeyCandidate(string.Join(" · ", keys.Select(k => keyFields[k])),
+            nonUniqueClustered ? hash : null, nonUniqueClustered && clusteredAccess);
+        return (candidate, $"One current candidate · {table} · {index} · ({hash})\nKey columns: {string.Join(", ", keys)}\n" +
             "A hash match cannot prove historical identity. Data may have changed.\n\n" +
             string.Join("\n", fields), columns);
     }

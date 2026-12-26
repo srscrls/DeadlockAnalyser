@@ -30,7 +30,7 @@ public partial class LockOverview : UserControl
     private void OpenRecord(object sender, RoutedEventArgs e)
     {
         if (capture == null || sender is not Button { DataContext: LockEntry entry } ||
-            entry.KeyValue == null || entry.KeyValue != keyValues.GetValueOrDefault(entry.Number)) return;
+            entry.KeyValue == null || entry.Candidate != keyValues.GetValueOrDefault(entry.Number)) return;
         new RecordWindow(KeyServer.Text.Trim(), capture, entry) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
@@ -103,11 +103,11 @@ public partial class LockOverview : UserControl
 
     private DeadlockGraph? capture;
     private CancellationTokenSource? lookup;
-    private readonly Dictionary<int, string> keyValues = [];
+    private readonly Dictionary<int, KeyCandidate> keyValues = [];
 
-    internal event Action<IReadOnlyDictionary<int, string>>? KeysChanged;
+    internal event Action<IReadOnlyDictionary<int, KeyCandidate>>? KeysChanged;
 
-    internal void RememberRecordKey(int number, string value)
+    internal void RememberRecordKey(int number, KeyCandidate value)
     {
         if (capture == null || keyValues.ContainsKey(number)) return;
         keyValues[number] = value;

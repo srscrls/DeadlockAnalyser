@@ -106,7 +106,7 @@ public class SqlInspectionTests
         var owner = new RequestDetails(new("other", mode, type), "Owner", null, null);
         var self = new RequestDetails(new("p", "X", null), "Owner", null, null);
         var resource = wait.Resource with { Requests = [wait.Link, owner, self] };
-        var evidence = LockExplanation.Evidence(wait with { Resource = resource, KeyValue = "Id=72" });
+        var evidence = LockExplanation.Evidence(wait with { Resource = resource, Candidate = new("Id=72") });
         Assert.That(evidence.Contains("Blocked by other"), Is.EqualTo(blocks));
         Assert.That(evidence, Does.Contain("Id=72").And.Not.Contain("Blocked by p"));
         Assert.That(LockExplanation.Evidence(new(1, resource, owner)).Contains("Blocks p"), Is.EqualTo(blocks));
