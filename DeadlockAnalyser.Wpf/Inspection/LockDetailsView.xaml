@@ -1,0 +1,115 @@
+<UserControl x:Class="DeadlockAnalyser.Inspection.LockDetailsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:DeadlockAnalyser.Shared">
+    <UserControl.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Margin" Value="0,9,0,3"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Badge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+            <Setter Property="TextElement.FontSize" Value="13"/>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Margin="4,8,4,6">
+        <ItemsControl ItemsSource="{Binding Conflicts}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border BorderThickness="3,0,0,0" Padding="10,7,7,7" Margin="0,0,0,5">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{x:Static local:LockColors.Held}"/>
+                                <Setter Property="BorderBrush" Value="{x:Static local:LockColors.HeldText}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Pending}" Value="True">
+                                        <Setter Property="Background" Value="{x:Static local:LockColors.Requested}"/>
+                                        <Setter Property="BorderBrush" Value="{x:Static local:LockColors.RequestedText}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold"
+                                       Foreground="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Border}}"/>
+                            <WrapPanel Margin="0,4,0,0">
+                                <TextBlock Text="{Binding Owner}" Margin="0,0,6,0"/>
+                                <Border Style="{StaticResource Badge}" Background="{x:Static local:LockColors.Held}">
+                                    <TextBlock Text="{Binding HeldMode}" Foreground="{x:Static local:LockColors.HeldText}"/>
+                                </Border>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,4,0,0">
+                                <TextBlock Text="{Binding Waiter}" Margin="0,0,6,0"/>
+                                <Border Style="{StaticResource Badge}" Background="{x:Static local:LockColors.Requested}">
+                                    <TextBlock Text="{Binding RequestedMode}" Foreground="{x:Static local:LockColors.RequestedText}"/>
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Style="{StaticResource Heading}" Text="{Binding Heading}"/>
+        <TextBlock Text="{Binding Reason}"/>
+        <StackPanel>
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Modes.Length}" Value="0">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Style="{StaticResource Heading}" Text="{Binding ModesTitle}"/>
+            <ItemsControl ItemsSource="{Binding Modes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,3,0,0">
+                            <Border Style="{StaticResource Badge}" Background="#EDF2F7">
+                                <TextBlock Text="{Binding Key}" Foreground="DarkSlateGray" TextAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="{Binding Value}"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Plans, hints and isolation can change these modes." Foreground="DarkSlateGray"
+                       FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+        <StackPanel>
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Path}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Style="{StaticResource Heading}" Text="Likely SQL path"/>
+            <TextBlock Text="{Binding Path}" ToolTip="{Binding Sql}"/>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Fields}" Margin="0,10,0,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border BorderBrush="#EDF2F7" BorderThickness="0,1,0,0" Padding="0,4">
+                        <DockPanel>
+                            <TextBlock Text="{Binding Key}" Width="98" Foreground="DarkSlateGray"/>
+                            <TextBlock Text="{Binding Value}"/>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

@@ -4,7 +4,7 @@
         Title="SQL and lock inspection" Width="1250" Height="760" MinWidth="850" MinHeight="520"
         WindowStartupLocation="CenterOwner" Background="#F2F6F9" Foreground="#183249" FontSize="14">
     <DockPanel Margin="20">
-        <TextBlock DockPanel.Dock="Top" x:Name="Heading" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" Text="{Binding Heading}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10"/>
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="270"/><ColumnDefinition Width="8"/><ColumnDefinition Width="3*" MinWidth="260"/></Grid.ColumnDefinitions>
             <DockPanel>
@@ -14,9 +14,9 @@
                     <Button x:Name="CollapseAll" Content="Collapse all" Click="ToggleFrames" Padding="8,3" Margin="6,0"/>
                 </WrapPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <Button DockPanel.Dock="Right" Name="LoadSql" Content="Load SQL…" Click="LoadSource" Padding="14,5"
+                    <Button DockPanel.Dock="Right" Name="LoadSql" IsEnabled="{Binding CanLoadSource}" Content="Load SQL…" Click="LoadSource" Padding="14,5"
                             Foreground="White" Background="#12655E" Margin="8,0,0,0"/>
-                    <ComboBox Name="FramePicker" Padding="7,5"/>
+                    <ComboBox Name="FramePicker" ItemsSource="{Binding Frames}" DisplayMemberPath="Label" Padding="7,5"/>
                 </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Name="SourceBar" TextElement.FontSize="13" Margin="0,0,0,9"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -54,19 +54,35 @@
                 </Grid>
                 <TextBlock DockPanel.Dock="Top" Text="Why these locks?" FontWeight="SemiBold" FontSize="18"/>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,5,0,10"
-                    x:Name="Advice"/>
+                    x:Name="Advice" Text="{Binding Advice}"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="Reasons">
+                    <ItemsControl x:Name="Reasons" ItemsSource="{Binding Reasons}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="White" Margin="0,0,0,9" CornerRadius="5" Tag="{Binding Entry}"
                                         MouseEnter="FocusResource" MouseLeave="ClearResource">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Padding="10,7"
-                                                   Foreground="{Binding Ink}" Background="{Binding Fill}"/>
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Padding="10,7">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{x:Static local:LockColors.HeldText}"/>
+                                                    <Setter Property="Background" Value="{x:Static local:LockColors.Held}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Entry.Pending}" Value="True">
+                                                            <Setter Property="Foreground" Value="{x:Static local:LockColors.RequestedText}"/>
+                                                            <Setter Property="Background" Value="{x:Static local:LockColors.Requested}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Entry.Exchange}" Value="True">
+                                                            <Setter Property="Foreground" Value="Indigo"/>
+                                                            <Setter Property="Background" Value="Lavender"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="10,6"/>
                                         <Expander Header="Lock details" Margin="8,5" HorizontalContentAlignment="Stretch"
-                                                  Tag="{Binding Entry}" Expanded="ExpandLockDetails"/>
+                                                  Expanded="ExpandLockDetails"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>

@@ -82,6 +82,12 @@ SQL inspection and Walkthrough each own an [InspectionService](DeadlockAnalyser.
 
 [SqlInspection](DeadlockAnalyser.Core/Inspection/SqlInspection.cs) calculates original statement and gutter lines. [StatementView](DeadlockAnalyser.ViewModels/Inspection/StatementView.cs) selects the highlights visible at a walkthrough step. [SqlExcerpt](DeadlockAnalyser.Core/Inspection/SqlExcerpt.cs) adjusts offsets for the selected text while retaining original line numbers. The WPF controls handle colours, layout and scrolling.
 
+## SQL and lock inspection
+
+[SqlInspectorViewModel](DeadlockAnalyser.ViewModels/Inspection/SqlInspectorViewModel.cs) owns the selected frame, expansion state, inspection lifetime and source refresh. [InspectionFrameViewModel](DeadlockAnalyser.ViewModels/Inspection/InspectionFrameViewModel.cs) supplies the heading, matching lock summaries, scopes and SQL for one frame. [InspectionFrameView](DeadlockAnalyser.Wpf/Inspection/InspectionFrameView.xaml) renders that frame and its line gutter.
+
+Each [LockReasonViewModel](DeadlockAnalyser.ViewModels/Inspection/LockReasonViewModel.cs) provides a lock heading and statement summary. Expanding a reason creates its [LockDetailsViewModel](DeadlockAnalyser.ViewModels/Inspection/LockDetailsViewModel.cs) and [LockDetailsView](DeadlockAnalyser.Wpf/Inspection/LockDetailsView.xaml) on demand. Conflict rules and mode explanations remain in Core. The window coordinates focus, hover highlighting, scrolling and the SQL source dialog.
+
 ## Adding another external reader
 
 Define a narrow contract under Core/Interfaces using application types. Implement it under Infrastructure, register the pair in App.xaml.cs, then inject the interface into the consumer. Use IFilePicker for native file selection and IDialogService for modal interactions. Pass cancellation tokens through to the provider. Keep credentials, connections and SQL commands out of the view and Core.
