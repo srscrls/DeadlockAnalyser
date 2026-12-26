@@ -1,3 +1,6 @@
+using DeadlockAnalyser.Core.Comparison;
+using DeadlockAnalyser.DatabaseMappingUI;
+using DeadlockAnalyser.ExtendedEvents;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -73,6 +76,110 @@ public class WindowTests : IntegrationFixture
             restart.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Until(() => model.Position == 0 && !VictimShown());
         });
+    }
+
+    private sealed class RetryReader(DeadlockGraph graph) : IExtendedEventsReader
+    {
+        public int Calls { get; private set; }
+        public bool Ring { get; private set; }
+
+        public Task<DeadlockImportResult> ReadAsync(string server, bool ring, int days, int limit, CancellationToken token)
+        {
+            Ring = ring;
+            if (++Calls == 1) throw new TimeoutException("Test timeout");
+            var batch = Calls == 2 ? ComparisonBatch.Build([]) : ComparisonBatch.Build([("sample", graph)]);
+            return Task.FromResult(new DeadlockImportResult(batch, []));
+        }
+    }
+
+    [Test]
+    public void EventDialogAllowsRetryAfterTimeoutAndEmptyResult()
+    {
+        var reader = new RetryReader(Read(Example).Single());
+        var window = new EventWindow(reader);
+        WithWindow(window, () =>
+        {
+            Assert.That(window.SourceChoice.SelectedIndex, Is.Zero);
+            Assert.That(window.AutoResolveResources, Is.True);
+            foreach (var message in new[] { "Test timeout", "No usable" })
+            {
+                window.ReadEvents.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Until(() => window.ReadEvents.IsEnabled && window.Notice.Text.Contains(message));
+                Assert.That(window.AutoResolve.IsEnabled, Is.True);
+            }
+            window.AutoResolve.IsChecked = false;
+            window.SourceChoice.SelectedIndex = 1;
+            window.Local.IsChecked = false;
+            window.Server.Text = "  test-server  ";
+            var model = (ViewModels.ExtendedEvents.ExtendedEventsViewModel)window.DataContext;
+            var retry = model.ImportAsync();
+            Until(() => retry.IsCompleted);
+            Assert.That(retry.GetAwaiter().GetResult(), Is.True);
+            Assert.That(reader.Ring, Is.True);
+            Assert.That(window.SelectedServer, Is.EqualTo("test-server"));
+            Assert.That(window.AutoResolveResources, Is.False);
+        });
+    }
+
+    [Test, Category("LocalDB")]
+    public void RestoreDialogListsAndValidatesLocalCopy()
+    {
+        var graph = Read(Simulation("restorecheck/RestoreCapture.xml")).Single();
+        var server = Setting("RestoredServer");
+        var target = Setting("RestoredDatabase");
+        var window = new RestoreWindow(Get<IDatabaseCatalog>(), Get<IDatabaseMappingValidator>(), graph, "localhost", null);
+        WithModal(window, () =>
+        {
+            window.Destination.Text = "Previous";
+            window.Server.Text = server;
+            Until(() => window.Destination.Text == "");
+            window.ListButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => window.ListButton.IsEnabled);
+            Assert.That(window.Destination.Items.Contains(target), Is.True, window.Status.Text);
+            window.Destination.SelectedItem = target;
+            window.ApplyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        Assert.That(window.Mapping?.Target, Is.EqualTo(target));
+        Assert.That(window.Mapping?.Server, Is.EqualTo(server));
+    }
+
+    [Test, Category("ExtendedEvents")]
+    public void ImportDialogReturnsLiveReportsAndSelectedOptions()
+    {
+        var server = Setting("Server");
+        var window = new EventWindow(Get<IExtendedEventsReader>());
+        WithModal(window, () =>
+        {
+            window.Local.IsChecked = false;
+            window.Server.Text = server;
+            window.Days.Text = "365";
+            window.AutoResolve.IsChecked = false;
+            window.ReadEvents.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        Assert.That(window.Result?.Batch.Imported, Is.Positive);
+        Assert.That(window.SelectedServer, Is.EqualTo(server));
+        Assert.That(window.AutoResolveResources, Is.False);
+    }
+
+    private static void WithModal(Window window, Action submit)
+    {
+        window.Opacity = 0;
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        timeout.Tick += (_, _) => window.Close();
+        var submission = window.Dispatcher.InvokeAsync(submit, DispatcherPriority.ApplicationIdle);
+        // ShowDialog runs a nested dispatcher. Propagate any setup/assertion failures to NUnit.
+        submission.Task.ContinueWith(_ => window.Dispatcher.InvokeAsync(window.Close),
+            TaskContinuationOptions.OnlyOnFaulted);
+        timeout.Start();
+        try
+        {
+            var accepted = window.ShowDialog();
+            submission.Task.GetAwaiter().GetResult();
+            Assert.That(accepted, Is.True, "Dialog did not accept the selection.");
+        }
+        finally { timeout.Stop(); }
     }
 
     private static void WithWindow(Window window, Action check)

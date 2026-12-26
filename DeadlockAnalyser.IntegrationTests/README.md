@@ -35,7 +35,7 @@ dotnet test DeadlockAnalyser.IntegrationTests -c Release --settings Integration.
 | Category | Coverage and prerequisites |
 |---|---|
 | Xml | Synthetic example and any configured XML collections |
-| Wpf | Three synthetic desktop checks |
+| Wpf | Four synthetic desktop checks and two configured live dialog checks |
 | LocalXml | All top-level XML files in the configured reports folder, including duplicates |
 | Simulations | The saved captures listed below, without SQL access |
 | SqlServer | Matching live simulation objects and captures, including keys, heap RID, page records, triggers and joins |

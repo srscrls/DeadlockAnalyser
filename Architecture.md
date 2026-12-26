@@ -156,3 +156,9 @@ The selected connection and restore mapping determine where to read SQL.
 ## Integration tests
 
 [DeadlockAnalyser.IntegrationTests](DeadlockAnalyser.IntegrationTests/README.md) uses NUnit and the WPF application's service registrations. The default run uses synthetic XML. Local runsettings enable private XML, saved simulations, SQL Server, Extended Events and restored database checks. The WPF assembly grants this test project access to the internal walkthrough constructor.
+
+## SQL Server dialogs
+
+[ExtendedEventsViewModel](DeadlockAnalyser.ViewModels/ExtendedEvents/ExtendedEventsViewModel.cs) validates the server and event limits and publishes successful imports.
+[RestoreDatabaseViewModel](DeadlockAnalyser.ViewModels/Restore/RestoreDatabaseViewModel.cs) lists target databases and publishes verified mappings. Changing servers clears the previous destination.
+Both use [SqlDialogViewModel](DeadlockAnalyser.ViewModels/Shared/SqlDialogViewModel.cs) to keep one request active, restore editing after a failed read and discard late results after disposal. WPF owns modal completion and leaves Cancel available during reads.
