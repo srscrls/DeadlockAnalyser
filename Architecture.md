@@ -48,6 +48,17 @@ When changing the database mapping, rebuild the Overview selection even if the c
 - **DeadlockAnalyser.Wpf** contains WPF. Only startup references concrete Infrastructure services. The views receive interfaces through their constructors. [DialogService](DeadlockAnalyser.Wpf/Shared/Dialogs/DialogService.cs) combines those services with the selected graph, worker and cache when opening a modal window.
 - **Tests** uses ViewModels, Parsing and Core. Run `dotnet test DeadlockAnalyser.sln` without connecting to a database.
 
+## Trace an Analysis report
+
+[PatternReport.Build](DeadlockAnalyser.Core/Analysis/PatternReport.cs) assembles the Analysis tab for one selected cycle. The report keeps its public shape so WPF and the view models can continue using the same bindings.
+
+1. [CycleFacts](DeadlockAnalyser.Core/Analysis/Detection/CycleFacts.cs) collects the selected edges, distinct resources, conversion and queue evidence, and key identities.
+2. [PatternDetector](DeadlockAnalyser.Core/Analysis/Detection/PatternDetector.cs) chooses a primary pattern. Exchanges take priority, followed by queued owners. A conversion can be secondary evidence for a lookup or opposite key access. Page and range rules run before generic ordering.
+3. [SqlSuggestions](DeadlockAnalyser.Core/Analysis/Sql/SqlSuggestions.cs) supplies test hints and delegates covering index generation to [CoveringIndex](DeadlockAnalyser.Core/Analysis/Sql/CoveringIndex.cs). Resolved index metadata can change the suggested SQL without changing the detected pattern.
+4. [RecommendationBuilder](DeadlockAnalyser.Core/Analysis/Recommendations/RecommendationBuilder.cs) builds ordered, pattern-specific recommendations and supplementary checks. PatternReport formats the evidence, victim and worker rows.
+
+The separate CycleAnalysis text API includes all matching owner entries. Its explanations and recommendations live in [DetailedCycleAdvice](DeadlockAnalyser.Core/Analysis/Recommendations/DetailedCycleAdvice.cs). Test overlapping rules in [PatternDetectorTests](DeadlockAnalyser.Tests/Analysis/PatternDetectorTests.cs) and user-visible output in [PatternReportTests](DeadlockAnalyser.Tests/Analysis/PatternReportTests.cs).
+
 ## Trace a lookup
 
 1. Overview creates a [ResolutionSession](DeadlockAnalyser.ViewModels/Overview/ResolutionSession.cs) per import. The session selects the original cache or a separate cache for each mapped graph. Removing a mapping discards that graph’s restored cache.
