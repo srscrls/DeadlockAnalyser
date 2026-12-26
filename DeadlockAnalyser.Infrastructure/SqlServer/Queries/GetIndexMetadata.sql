@@ -1,6 +1,10 @@
-SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows,
-       QUOTENAME(i.name), ic.index_id, i.index_id, i.has_filter, i.filter_definition,
-       p.partition_number, ps.function_id, QUOTENAME(pf.name), QUOTENAME(pc.name), ci.index_id, ci.is_unique,
+SELECT QUOTENAME(s.name) AS QuotedSchema, QUOTENAME(t.name) AS QuotedTable,
+       QUOTENAME(c.name) AS QuotedColumn, p.rows AS EstimatedRows,
+       QUOTENAME(i.name) AS QuotedIndex, ic.index_id AS ColumnIndexId, i.index_id AS AccessIndexId,
+       i.has_filter AS HasFilter, i.filter_definition AS FilterDefinition,
+       p.partition_number AS PartitionNumber, ps.function_id AS FunctionId,
+       QUOTENAME(pf.name) AS QuotedFunction, QUOTENAME(pc.name) AS QuotedPartitionColumn,
+       ci.index_id AS BaseIndexId, ci.is_unique AS BaseIsUnique,
        CASE WHEN i.type=2 AND ic.index_id=i.index_id AND ic.key_ordinal=1 THEN
          (SELECT col.name AS [@name],
                  CASE WHEN i.is_unique=0 AND i.has_filter=0 AND ps.function_id IS NULL THEN ix.key_ordinal END AS [@ordinal],
@@ -12,7 +16,7 @@ SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows,
           LEFT JOIN sys.index_columns ix ON ix.object_id=col.object_id AND ix.column_id=col.column_id AND ix.index_id=i.index_id
           LEFT JOIN sys.index_columns ck ON ck.object_id=col.object_id AND ck.column_id=col.column_id AND ck.index_id=1
           WHERE col.object_id=t.object_id ORDER BY col.column_id
-          FOR XML PATH('column'), ROOT('columns')) END
+          FOR XML PATH('column'), ROOT('columns')) END AS IndexColumns
 FROM sys.partitions p
 JOIN sys.tables t ON t.object_id=p.object_id
 JOIN sys.schemas s ON s.schema_id=t.schema_id

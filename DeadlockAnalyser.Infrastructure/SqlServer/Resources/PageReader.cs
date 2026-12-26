@@ -36,15 +36,15 @@ public sealed class PageReader(ISqlConnectionFactory connections) : IPageReader
         Param("@schema", SqlDbType.NVarChar, target.Schema);
         Param("@name", SqlDbType.NVarChar, target.Table);
         Param("@index", SqlDbType.NVarChar, target.Resource.IndexName);
-        string info, obj, index, partition;
+        string info;
+        PageOwnership owner;
         await using (var r = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false))
         {
             if (!await r.ReadAsync(token).ConfigureAwait(false))
                 throw new InvalidOperationException("No matching data or index page. The page may have moved, been reused or be inaccessible.");
-            obj = $"{r[0]}";
-            index = $"{r[1]}";
-            partition = $"{r[2]}";
-            info = $"{r[4]}.{r[5]} · {r[7]} · {r[8]} slots\nObject {obj} · Index {index} {r[6]} · Partition {partition} · HoBT {r[3]}";
+            owner = new(target.FileId.Value, target.PageId.Value, (int)r["ObjectId"], (int)r["IndexId"], (long)r["PartitionId"]);
+            info = $"{r["SchemaName"]}.{r["TableName"]} · {r["PageType"]} · {r["SlotCount"]} slots\n" +
+                $"Object {owner.ObjectId} · Index {owner.IndexId} {r["IndexName"]} · Partition {owner.PartitionId} · HoBT {r["HobtId"]}";
         }
 
         // DBCC accepts literal identifiers. Only validated integer IDs enter the command.
@@ -60,11 +60,7 @@ public sealed class PageReader(ISqlConnectionFactory connections) : IPageReader
                 fields.Add(new($"{page[0]}", $"{page[1]}", $"{page[2]}", page.IsDBNull(3) ? "NULL" : $"{page[3]}"));
         } while (await page.NextResultAsync(token).ConfigureAwait(false));
 
-        string? Header(string name) => fields.FirstOrDefault(f => f.Header && f.Field == name)?.Value.Trim();
-        if (Header("m_pageId") != $"({target.FileId}:{target.PageId})" ||
-            Header("Metadata: ObjectId") != obj || Header("Metadata: IndexId") != index ||
-            Header("Metadata: PartitionId") != partition)
-            throw new InvalidOperationException("DBCC returned a different or unrecognised page header. Records were withheld.");
+        owner.Verify(fields);
         return (info, fields);
     }
 }

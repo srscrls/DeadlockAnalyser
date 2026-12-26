@@ -175,3 +175,21 @@ database dialogs, page and record reads, and shell file imports follow the same 
 - SQL inspection and walkthrough share cached tasks across steps. Their inspection service retains its revision counter and separate cache lifetime so changing steps can reuse pending work.
 
 File import cancellation leaves the displayed batch intact. The file reader checks between files and graphs, and comparison checks during grouping. A synchronous XML load already in progress may finish before the worker exits. The shell checks cancellation again before replacing the batch.
+
+## SQL Server resource resolution
+
+[KeyRecordReader](DeadlockAnalyser.Infrastructure/SqlServer/Resources/KeyRecordReader.cs) reads the
+waiter's key hash or heap RID against the original capture before applying a restored database
+mapping. It keeps catalog verification and record retrieval on one connection.
+
+- `IndexMetadataReader` checks the captured index and partition, enforces the 100,000 estimated row
+  limit and validates filtered index predicates. It combines ordered access keys and clustered locators.
+- `KeyLookupQueryBuilder` uses catalog-quoted identifiers and parameterised lock resources. Preview
+  and full record reads force the same access path. Heap RIDs use INDEX(0).
+- `KeyRecordResultReader` withholds ambiguous results and formats a single current candidate.
+  SQL Server's undocumented %%lockres%% can require a scan. A current match cannot prove historical identity.
+- `PageReader` verifies the catalog before running DBCC PAGE. `PageOwnership` then checks the returned
+  file, page, object, index and partition identifiers before exposing the records.
+
+[ResourceResolutionTests](DeadlockAnalyser.Tests/Resources/ResourceResolutionTests.cs) exercise
+failure paths with in-memory readers. The integration suite checks the same paths against live lab data.
