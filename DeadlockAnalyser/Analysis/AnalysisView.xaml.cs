@@ -1,15 +1,29 @@
-using System.Windows.Controls;
 using System.Windows;
+using System.Windows.Controls;
 using DeadlockAnalyser.Core.Analysis;
-using DeadlockAnalyser.Core.Models;
+using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.Resources.Keys;
 
-namespace DeadlockAnalyser.Shell;
+namespace DeadlockAnalyser.Analysis;
 
-public partial class MainWindow
+public partial class AnalysisView : UserControl
 {
-    private void LoadAnalysis()
+    public AnalysisView() => InitializeComponent();
+
+    private CycleList cycleList = new([], false);
+    internal event Action<int>? CycleRequested;
+
+    internal void SelectCycle(int index) => AnalysisPicker.SelectedIndex = index;
+
+    internal void UpdateKeys(IReadOnlyDictionary<int, KeyCandidate> keys)
     {
+        analysisKeys = keys;
+        RefreshAnalysis();
+    }
+
+    internal void ShowCycles(CycleList cycles)
+    {
+        cycleList = cycles;
         analysisKeys = new Dictionary<int, KeyCandidate>();
         Report.Visibility = cycleList.Paths.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AnalysisPicker.SelectedIndex = -1;
@@ -41,7 +55,6 @@ public partial class MainWindow
 
     private void InspectCycle(object sender, RoutedEventArgs e)
     {
-        Overview.SelectCycle(AnalysisPicker.SelectedIndex);
-        Views.SelectedItem = OverviewTab;
+        if (AnalysisPicker.SelectedIndex >= 0) CycleRequested?.Invoke(AnalysisPicker.SelectedIndex);
     }
 }

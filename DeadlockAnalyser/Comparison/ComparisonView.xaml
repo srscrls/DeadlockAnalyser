@@ -1,0 +1,61 @@
+<UserControl x:Class="DeadlockAnalyser.Comparison.ComparisonView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="2*" MinHeight="84"/>
+            <RowDefinition Height="8"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="3*" MinHeight="90"/>
+        </Grid.RowDefinitions>
+        <DataGrid x:Name="Patterns" SelectionChanged="SelectPattern">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Graphs" Width="88" Binding="{Binding Count}"/>
+                <DataGridTextColumn Header="Pattern" Width="165" Binding="{Binding Category}"/>
+                <DataGridTextColumn Header="Repeated in distinct graphs" Width="*" Binding="{Binding Value}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+        <StackPanel Grid.Row="2">
+            <TextBox x:Name="PatternText" IsReadOnly="True" BorderThickness="0" MaxHeight="56"
+                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="#12655E"/>
+            <TextBlock x:Name="CompareHint" Margin="0,4" Text="Open multiple files with Ctrl or Shift to compare."/>
+        </StackPanel>
+        <UniformGrid Grid.Row="3" Columns="2" Margin="0,4,0,10">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="InspectLeft" IsEnabled="False" Padding="8,4"
+                        Margin="4,0" Click="InspectMatch" Content="View graph"/>
+                <ComboBox x:Name="LeftGraph" DisplayMemberPath="Label" Padding="6" SelectionChanged="CompareGraphs"/>
+            </DockPanel>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="InspectRight" IsEnabled="False" Padding="8,4"
+                        Margin="4,0" Click="InspectMatch" Content="View graph"/>
+                <ComboBox x:Name="RightGraph" DisplayMemberPath="Label" Padding="6" SelectionChanged="CompareGraphs"/>
+            </DockPanel>
+        </UniformGrid>
+        <DataGrid Grid.Row="4" x:Name="Difference" RowHeight="NaN" CanUserSortColumns="False">
+            <DataGrid.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="Padding" Value="5"/>
+                </Style>
+            </DataGrid.Resources>
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Result}" Value="Different">
+                            <Setter Property="Background" Value="#FFF4DA"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Field" Width="135" Binding="{Binding Field}"/>
+                <DataGridTextColumn Header="Left graph" Width="*" Binding="{Binding Left}"/>
+                <DataGridTextColumn Header="Right graph" Width="*" Binding="{Binding Right}"/>
+                <DataGridTextColumn Header="Result" Width="95" Binding="{Binding Result}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

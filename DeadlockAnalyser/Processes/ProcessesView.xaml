@@ -1,0 +1,51 @@
+<UserControl x:Class="DeadlockAnalyser.Processes.ProcessesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="4*" MinHeight="100"/>
+            <RowDefinition Height="10"/>
+            <RowDefinition Height="5*" MinHeight="130"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="5*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="3*"/>
+        </Grid.ColumnDefinitions>
+        <DataGrid RowHeight="62" x:Name="Workers" Grid.ColumnSpan="3">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="76"/>
+                <DataGridTextColumn Header="SPID" Binding="{Binding Process.Spid}" Width="65"/>
+                <DataGridTextColumn x:Name="WorkerEcid" Header="ECID" Binding="{Binding Process.Ecid}" Width="65"/>
+                <DataGridTemplateColumn Header="Stored procedure / SQL" Width="*" MinWidth="305" SortMemberPath="Procedure">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="5,4">
+                                <TextBlock Text="{Binding DisplayProcedure}" ToolTip="{Binding Procedure}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Preview}" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" MaxHeight="33" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Wait (ms)" Binding="{Binding WaitTime}" Width="90"/>
+                <DataGridTextColumn Header="Database" Binding="{Binding Database}" Width="130"/>
+                <DataGridTextColumn Header="Wait resource" Binding="{Binding Wait}" Width="210"/>
+                <DataGridTextColumn Header="Application" Binding="{Binding Process.Application}" Width="175"/>
+                <DataGridTextColumn Header="Process ID" Binding="{Binding Process.Id}" Width="180"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="4" HorizontalAlignment="Stretch" Background="#CCD9E1"/>
+        <GridSplitter Grid.Row="2" Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#CCD9E1"/>
+        <DockPanel Grid.Row="2">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Click="InspectProcess" Content="Inspect SQL and locks…" Padding="10,4" Margin="0,0,0,6"/>
+            <TextBox x:Name="SqlText" Text="{Binding SelectedItem.Sql, ElementName=Workers, Mode=OneWay}" IsReadOnly="True"
+                     FontFamily="Consolas" Padding="10" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        </DockPanel>
+        <DataGrid x:Name="ProcessFields" ItemsSource="{Binding SelectedItem.Process.Attributes, ElementName=Workers}" Grid.Row="2" Grid.Column="2">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Attribute" Binding="{Binding Key}" Width="145"/>
+                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

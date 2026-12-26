@@ -1,23 +1,21 @@
-using System.Windows.Controls;
 using System.Windows;
+using System.Windows.Controls;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.Interfaces;
-using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Overview;
-using DeadlockAnalyser.Resources;
 using DeadlockAnalyser.Shared.Dialogs;
 
 namespace DeadlockAnalyser.Shell;
 
 public partial class MainWindow : Window
 {
-    private CycleList cycleList = new([], false);
-
     private readonly IDeadlockFileReader files;
     private readonly IFilePicker picker;
     private readonly IDialogService dialogs;
     private readonly LockOverview Overview;
+    private bool autoResolveResources;
+    private string inspectionServer = "lpc:localhost";
 
     public MainWindow(IDeadlockFileReader files, IFilePicker picker, IDialogService dialogs, LockOverview overview)
     {
@@ -27,37 +25,56 @@ public partial class MainWindow : Window
         Overview = overview;
         InitializeComponent();
         OverviewHost.Content = Overview;
-        Overview.KeysChanged += keys =>
+
+        Overview.KeysChanged += ResourcesPanel.UpdateKeys;
+        Overview.KeysChanged += AnalysisPanel.UpdateKeys;
+        Overview.CycleSelected += AnalysisPanel.SelectCycle;
+        Overview.InspectionRequested += (worker, frame) => InspectWorker(worker, frame);
+        ProcessesPanel.InspectionRequested += worker => InspectWorker(worker);
+        ResourcesPanel.InspectionRequested += worker => InspectWorker(worker);
+        ResourcesPanel.ResourceRequested += InspectResource;
+        AnalysisPanel.CycleRequested += index =>
         {
-            analysisKeys = keys;
-            RefreshAnalysis();
-            if (Locks.ItemsSource is ResourceGridRow[] rows)
-                foreach (var row in rows) row.UpdateKey(keys.GetValueOrDefault(row.Item.Number));
+            Overview.SelectCycle(index);
+            Views.SelectedItem = OverviewTab;
+        };
+        ComparisonPanel.GraphRequested += graph =>
+        {
+            Summary.SelectedIndex = graph.Number - 1;
+            Views.SelectedItem = OverviewTab;
         };
         Closed += (_, _) => Overview.StopLookups();
-        Overview.CycleSelected += index => AnalysisPicker.SelectedIndex = index;
     }
 
     private void SelectGraph(object sender, SelectionChangedEventArgs e)
     {
-        var details = Summary.SelectedItem is GraphRow row ? new GraphDetails(row.Graph) : null;
-
-        Workers.ItemsSource = details?.Processes;
-        Locks.ItemsSource = details?.Resources.Select(r => new ResourceGridRow(r)).ToArray();
-        ResourceNode.Visibility = details?.Resources.Any(r => r.Resource.NodeId != null) == true
-            ? Visibility.Visible : Visibility.Collapsed;
-        WorkerEcid.Visibility = details?.Processes.Any(p => p.Process.Ecid is not (null or "" or "0")) == true
-            ? Visibility.Visible : Visibility.Collapsed;
-        cycleList = details == null ? new([], false) : CycleList.Build(details);
-        LoadAnalysis();
-        Overview.ShowGraph(details, cycleList, (Summary.SelectedItem as GraphRow)?.Graph, inspectionServer, autoResolveResources);
-        if (details is null) return;
-
-        Workers.SelectedItem = details.Processes.FirstOrDefault(p => p.IsVictim) ?? details.Processes[0];
-        Workers.ScrollIntoView(Workers.SelectedItem);
-        Locks.SelectedIndex = 0;
+        var graph = (Summary.SelectedItem as GraphRow)?.Graph;
+        var details = graph == null ? null : new GraphDetails(graph);
+        var cycles = details == null ? new CycleList([], false) : CycleList.Build(details);
+        ProcessesPanel.ShowGraph(details);
+        ResourcesPanel.ShowGraph(details);
+        AnalysisPanel.ShowCycles(cycles);
+        Overview.ShowGraph(details, cycles, graph, inspectionServer, autoResolveResources);
     }
 
-    private bool autoResolveResources;
-    private string inspectionServer = "lpc:localhost";
+    private void InspectWorker(ProcessDetails worker, int? procedureFrame = null)
+    {
+        if (Summary.SelectedItem is not GraphRow source) return;
+        var server = Overview.Server;
+        var keys = Overview.Cache.Keys(source.Graph, server);
+        var row = LockRow.Build(new GraphDetails(source.Graph), keyValues: keys)
+            .First(r => ReferenceEquals(r.Worker.Process, worker.Process));
+        if (dialogs.InspectSql(this, row, server, procedureFrame, Overview.Cache))
+            Overview.RefreshStatements();
+    }
+
+    private void InspectResource(ResourceDetails item)
+    {
+        if (Summary.SelectedItem is not GraphRow source) return;
+        var server = Overview.Server;
+        var key = dialogs.InspectResource(this, server, source.Graph, item,
+            Overview.Cache.Keys(source.Graph, server).GetValueOrDefault(item.Number), Overview.Cache.Mapping);
+        if (key != null && ReferenceEquals(Summary.SelectedItem, source) && Overview.Server == server)
+            Overview.RememberRecordKey(item.Number, key);
+    }
 }

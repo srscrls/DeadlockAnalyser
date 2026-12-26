@@ -41,8 +41,7 @@ public partial class MainWindow
         Overview.BeginImport();
         Summary.ItemsSource = batch.Graphs.Select(s => new GraphRow(s.Number, s.Graph) { Source = s.Sources[0] }).ToArray();
         Summary.SelectedIndex = batch.Graphs.Length == 0 ? -1 : 0;
-        Patterns.ItemsSource = batch.Groups;
-        Patterns.SelectedIndex = 0;
+        ComparisonPanel.ShowBatch(batch);
         Views.SelectedItem = OverviewTab;
     }
 }

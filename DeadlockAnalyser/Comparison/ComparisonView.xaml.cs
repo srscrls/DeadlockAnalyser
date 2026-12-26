@@ -1,11 +1,21 @@
-using System.Windows.Controls;
 using System.Windows;
+using System.Windows.Controls;
 using DeadlockAnalyser.Core.Comparison;
 
-namespace DeadlockAnalyser.Shell;
+namespace DeadlockAnalyser.Comparison;
 
-public partial class MainWindow
+public partial class ComparisonView : UserControl
 {
+    public ComparisonView() => InitializeComponent();
+
+    internal event Action<Snapshot>? GraphRequested;
+
+    internal void ShowBatch(ComparisonBatch batch)
+    {
+        Patterns.ItemsSource = batch.Groups;
+        Patterns.SelectedIndex = batch.Groups.Length > 0 ? 0 : -1;
+    }
+
     private void SelectPattern(object sender, SelectionChangedEventArgs e)
     {
         var group = Patterns.SelectedItem as PatternGroup;
@@ -31,7 +41,6 @@ public partial class MainWindow
     private void InspectMatch(object sender, RoutedEventArgs e)
     {
         if ((sender == InspectLeft ? LeftGraph : RightGraph).SelectedItem is not Snapshot graph) return;
-        Summary.SelectedIndex = graph.Number - 1;
-        Views.SelectedItem = OverviewTab;
+        GraphRequested?.Invoke(graph);
     }
 }

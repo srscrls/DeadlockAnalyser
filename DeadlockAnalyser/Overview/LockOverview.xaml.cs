@@ -11,7 +11,6 @@ using DeadlockAnalyser.Core.Resources.Keys;
 using DeadlockAnalyser.Core.Resources;
 using DeadlockAnalyser.Core.Sources;
 using DeadlockAnalyser.Shared.Dialogs;
-using DeadlockAnalyser.Shell;
 
 namespace DeadlockAnalyser.Overview;
 
@@ -47,11 +46,13 @@ public partial class LockOverview : UserControl
         dialogs.InspectResource(Window.GetWindow(this), KeyServer.Text.Trim(), capture, entry.Resource, entry.Candidate, Cache.Mapping);
     }
 
+    internal string Server => KeyServer.Text.Trim();
+    internal event Action<ProcessDetails, int>? InspectionRequested;
+
     private void OpenProcedure(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: LockRow row } && row.Worker.HasProcedure &&
-            Window.GetWindow(this) is MainWindow main)
-            main.InspectWorker(row.Worker, row.Worker.ProcedureFrameIndex, KeyServer.Text.Trim());
+        if (sender is Button { DataContext: LockRow row } && row.Worker.HasProcedure)
+            InspectionRequested?.Invoke(row.Worker, row.Worker.ProcedureFrameIndex);
     }
 
 

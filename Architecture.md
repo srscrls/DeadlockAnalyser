@@ -21,7 +21,9 @@ Paths in the first column are under the WPF project. The second column lists the
 | DatabaseMappingUI | Resources, Caching | Choosing and validating a restored database |
 | Shared | — | Dialogs, file pickers, colours and SQL rendering |
 
-Files named MainWindow.Feature.cs are partial classes of the shell. Their XAML is still in MainWindow.xaml. The Overview is a separate injected control. Keep each XAML file beside its code-behind. The tests mirror the Core folders.
+Each tab owns its layout and local interactions in a UserControl. Start with [LockOverview](DeadlockAnalyser/Overview/LockOverview.xaml), [ProcessesView](DeadlockAnalyser/Processes/ProcessesView.xaml), [ResourcesView](DeadlockAnalyser/Resources/ResourcesView.xaml), [AnalysisView](DeadlockAnalyser/Analysis/AnalysisView.xaml) or [ComparisonView](DeadlockAnalyser/Comparison/ComparisonView.xaml). Each control's code-behind sits beside its XAML.
+
+[MainWindow](DeadlockAnalyser/Shell/MainWindow.xaml.cs) coordinates the selected deadlock, cycle changes and requests to open other windows. The shell hosts the injected Overview control and connects the other four controls through XAML. [MainWindow.Import.cs](DeadlockAnalyser/Shell/MainWindow.Import.cs) handles imports and passes the batch to Comparison. The tests mirror the Core folders.
 
 ## Project boundaries
 
