@@ -47,8 +47,8 @@ public partial class WalkthroughWindow : Window
             void InspectResource(LockEntry entry)
             {
                 Window dialog = entry.HasPage && entry.Resource.Rid == null
-                    ? new PageWindow(server, ResourceLocator.From(capture, entry.Resource.Resource))
-                    : new RecordWindow(server, capture, entry);
+                    ? new PageWindow(server, ResourceLocator.From(capture, entry.Resource.Resource), cache.Mapping)
+                    : new RecordWindow(server, capture, entry, cache.Mapping);
                 dialog.Owner = this;
                 dialog.ShowDialog();
             }

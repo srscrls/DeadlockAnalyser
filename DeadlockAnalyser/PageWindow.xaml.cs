@@ -15,10 +15,11 @@ public partial class PageWindow : Window
         else if (e.PropertyName == "Slot (column)") e.Column.Header = "Slot";
     }
 
-    public PageWindow(string server, ResourceLocator target)
+    public PageWindow(string server, ResourceLocator target, DatabaseMapping? mapping = null)
     {
         InitializeComponent();
         Title = $"Page {target.FileId}:{target.PageId}";
+        if (mapping != null) Title += $" · Restored {mapping.Target}";
         Heading.Text = $"{Title} · {target.Database} · {server}";
         Details.Text = target.Resource.ObjectName;
         Status.Text = "Checking page ownership and reading DBCC PAGE…";
@@ -27,7 +28,7 @@ public partial class PageWindow : Window
         {
             try
             {
-                var (info, fields) = await PageReader.ReadAsync(server, target, closing.Token);
+                var (info, fields) = await PageReader.ReadAsync(server, mapping?.Resolve(target, server) ?? target, closing.Token);
                 if (closing.IsCancellationRequested) return;
                 var records = PageField.Records(fields);
                 Details.Text = info;

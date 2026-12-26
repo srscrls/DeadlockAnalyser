@@ -24,6 +24,7 @@ public partial class LockOverview
         StopProcedures();
         if (graph == null) return;
         var server = KeyServer.Text.Trim();
+        var cache = Cache;
         var rows = LockRow.Build(graph);
         if (rows.Length == 0) return;
         using var operation = new CancellationTokenSource();
@@ -38,7 +39,7 @@ public partial class LockOverview
             await limit.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                return await Task.Run(() => ProcedureReader.ReadAsync(server, db, schema, name, token), token);
+                return await Task.Run(() => ProcedureReader.ReadAsync(server, cache.DatabaseFor(db), schema, name, token, cache.Mapping?.TargetId), token);
             }
             finally { limit.Release(); }
         }
@@ -51,7 +52,7 @@ public partial class LockOverview
             bool complete = true;
             for (int i = 0; i < frames.Length; i++)
             {
-                if (Cache.SelectedSource(worker.Process, i) is { } manual)
+                if (cache.SelectedSource(worker.Process, i) is { } manual)
                 {
                     definitions[i] = manual.Definition;
                     if (ProcedureReader.Named(frames[i]) && manual.Definition == null) complete = false;
@@ -61,7 +62,7 @@ public partial class LockOverview
                 var (db, schema, name) = ProcedureReader.Address(worker, frames[i]);
                 try
                 {
-                    var text = Cache.Definition(server, db, schema, name);
+                    var text = cache.Definition(server, db, schema, name);
                     if (text == null)
                     {
                         if (cachedOnly) { complete = false; continue; }
@@ -69,7 +70,7 @@ public partial class LockOverview
                             reads[(db, schema, name)] = read = Read(db, schema, name);
                         text = await read;
                         if (token.IsCancellationRequested) return false;
-                        Cache.Remember(server, db, schema, name, text);
+                        cache.Remember(server, db, schema, name, text);
                     }
                     definitions[i] = text;
                 }

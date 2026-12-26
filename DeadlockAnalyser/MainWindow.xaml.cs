@@ -53,9 +53,9 @@ public partial class MainWindow : Window
     internal void InspectWorker(ProcessDetails worker, int? procedureFrame = null, string? server = null)
     {
         if (Summary.SelectedItem is not GraphRow source) return;
-        var keys = Overview.Cache.Keys(source.Graph, server ?? inspectionServer);
+        var keys = Overview.Cache.Keys(source.Graph, server ?? Overview.KeyServer.Text.Trim());
         var row = LockRow.Build(new GraphDetails(source.Graph), keyValues: keys).First(r => ReferenceEquals(r.Worker.Process, worker.Process));
-        var inspector = new SqlInspector(row, server ?? inspectionServer, procedureFrame) { Owner = this, Cache = Overview.Cache };
+        var inspector = new SqlInspector(row, server ?? Overview.KeyServer.Text.Trim(), procedureFrame) { Owner = this, Cache = Overview.Cache };
         inspector.ShowDialog();
         if (inspector.SourceChanged) Overview.RefreshStatements();
     }
@@ -67,9 +67,9 @@ public partial class MainWindow : Window
         Locks.SelectedItem = row;
         var server = Overview.KeyServer.Text.Trim();
         Window dialog = item.HasPage && item.Rid == null
-            ? new PageWindow(server, ResourceLocator.From(source.Graph, item.Resource))
+            ? new PageWindow(server, ResourceLocator.From(source.Graph, item.Resource), Overview.Cache.Mapping)
             : new RecordWindow(server, source.Graph, item.Resource, item.Number,
-                Overview.Cache.Keys(source.Graph, server).GetValueOrDefault(item.Number));
+                Overview.Cache.Keys(source.Graph, server).GetValueOrDefault(item.Number), Overview.Cache.Mapping);
         dialog.Owner = this;
         dialog.ShowDialog();
         if (item.Rid == null && dialog is RecordWindow { ResolvedKey: { } key } && ReferenceEquals(Summary.SelectedItem, source)

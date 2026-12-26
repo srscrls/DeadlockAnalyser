@@ -1,5 +1,11 @@
 # DeadlockAnalyser
 
+## Resolve against a restored database
+
+In Overview, tick **Use restored database** for the selected deadlock. Select a server (including (localdb)\MSSQLLocalDB), choose **List databases**, select the restored copy and click **Verify and resolve**. The application checks available object, index and HoBT metadata before reading keys and SQL definitions. The amber mapping label shows the original and target database names and IDs. Click it to change the copy or untick the option to return to the original server.
+
+Mapping is scoped to one deadlock in this import, with a separate cache. It requires one identifiable captured resource database. Automatic procedure lookups outside that database are skipped. Captured IDs, wait strings and SQL remain unchanged. The restored database may contain newer or older data. Metadata matches cannot prove backup lineage or historical row identity. Use a trusted native restore close to the event time. Reapply the mapping if you replace the restored database.
+
 ## Analysis
 
 Select a cycle to see its pattern, victim, participants, lock modes and exchange references. The first recommendation opens automatically. Compare the supporting evidence with the execution plan and transaction history. A likely lookup is an inference from the access paths and captured SELECT. Analysis does not retrieve plans or execute suggested SQL.

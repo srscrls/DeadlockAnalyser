@@ -9,13 +9,14 @@ public partial class RecordWindow : Window
     internal KeyCandidate? ResolvedKey { get; private set; }
     private readonly CancellationTokenSource closing = new();
 
-    public RecordWindow(string server, DeadlockGraph graph, LockEntry entry)
-        : this(server, graph, entry.Resource.Resource, entry.Number, entry.Candidate) { }
+    public RecordWindow(string server, DeadlockGraph graph, LockEntry entry, DatabaseMapping? mapping = null)
+        : this(server, graph, entry.Resource.Resource, entry.Number, entry.Candidate, mapping) { }
 
-    internal RecordWindow(string server, DeadlockGraph graph, Resource resource, int number, KeyCandidate? expectedKey)
+    internal RecordWindow(string server, DeadlockGraph graph, Resource resource, int number, KeyCandidate? expectedKey, DatabaseMapping? mapping = null)
     {
         InitializeComponent();
         var target = ResourceLocator.From(graph, resource);
+        if (mapping != null) Title = $"Restored record · {mapping.Target} · {server}";
         Heading.Text = $"R{number} · {resource.ObjectName ?? resource.Id ?? resource.Type}";
         Identity.Text = expectedKey == null ? server : $"{server} · {expectedKey.Value}";
         Status.Text = "Checking the current key and reading the record…";
@@ -24,7 +25,7 @@ public partial class RecordWindow : Window
         {
             try
             {
-                var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", graph, target, true, closing.Token);
+                var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", graph, target, true, closing.Token, mapping);
                 if (closing.IsCancellationRequested) return;
                 if (result.Key == null) Status.Text = result.Report;
                 else if (expectedKey != null && result.Key != expectedKey)

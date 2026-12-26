@@ -20,7 +20,7 @@ public partial class SqlSourceWindow : Window
     internal SqlDependency? Target { get; private set; }
 
     internal SqlSourceWindow(LockRow row, string server, int index, SqlSource current,
-        IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)>? options = null)
+        IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)>? options = null, DatabaseMapping? mapping = null)
     {
         InitializeComponent();
         frame = FrameSources.Frames(row.Worker)[index];
@@ -28,7 +28,7 @@ public partial class SqlSourceWindow : Window
         ContextLabel.Text = $"{row.Session}   /   Frame {index+1}   /   {FrameSources.Name(row.Worker, index)}";
         var address = ProcedureReader.Address(row.Worker, frame);
         Server.Text = server;
-        Database.Text = address.Database;
+        Database.Text = mapping?.Matches(address.Database) == true ? mapping.Target : address.Database;
         Schema.Text = address.Schema;
         ObjectName.Text = ProcedureReader.Named(frame) ? address.Name : "";
         FileNameBox.Text = "Choose a .sql or .txt file";

@@ -3,6 +3,16 @@ namespace DeadlockAnalyser.Core;
 // Owned by one Overview and accessed on the WPF dispatcher. A new import starts a new cache.
 public sealed class ResolutionCache
 {
+    public DatabaseMapping? Mapping { get; init; }
+
+    public string DatabaseFor(string captured)
+    {
+        if (Mapping == null) return captured;
+        if (!Mapping.Matches(captured))
+            throw new InvalidOperationException("This database is outside the selected restore mapping.");
+        return Mapping.Target;
+    }
+
     private readonly Dictionary<DeadlockGraph, Dictionary<string, Dictionary<int, KeyCandidate>>> keys =
         new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string, string, string, string), string> definitions = [];

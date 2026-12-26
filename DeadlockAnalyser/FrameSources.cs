@@ -24,7 +24,7 @@ internal static class FrameSources
             {
                 var (db, schema, name) = ProcedureReader.Address(worker, frame);
                 if (cache.Definition(server, db, schema, name) is { } definition)
-                    return new SqlSource("SQL Server", definition, $"{server} / {db}.{schema}.{name}");
+                    return new SqlSource("SQL Server", definition, $"{server} / {cache.DatabaseFor(db)}.{schema}.{name}");
             }
             return SqlSource.Captured;
         }).ToArray();
@@ -46,9 +46,9 @@ internal static class FrameSources
             Dictionary<string, SqlSource> dependencies = new(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (sources[0].Kind == "SQL Server" && sources[0].Detail == $"{server} / {db}.{schema}.{name}" &&
+                if (sources[0].Kind == "SQL Server" && sources[0].Detail == $"{server} / {cache.DatabaseFor(db)}.{schema}.{name}" &&
                     locks.Any(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e)))
-                    dependencies = await ProcedureReader.DependenciesAsync(server, db, schema, name, token);
+                    dependencies = await ProcedureReader.DependenciesAsync(server, cache.DatabaseFor(db), schema, name, token, cache.Mapping?.TargetId, db);
             }
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or OperationCanceledException)
             {
@@ -63,7 +63,7 @@ internal static class FrameSources
     internal static bool Choose(Window owner, ResolutionCache cache, LockRow row, string server, int index,
         IReadOnlyDictionary<SqlDependency, (int Depth, SqlSource? Source)>? options = null)
     {
-        var dialog = new SqlSourceWindow(row, server, index, Resolve(cache, row.Worker, server)[index], index == 0 ? options : null) { Owner = owner };
+        var dialog = new SqlSourceWindow(row, server, index, Resolve(cache, row.Worker, server)[index], index == 0 ? options : null, cache.Mapping) { Owner = owner };
         if (dialog.ShowDialog() != true) return false;
         if (dialog.Target is { } target)
         {

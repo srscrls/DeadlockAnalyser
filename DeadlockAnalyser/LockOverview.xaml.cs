@@ -21,8 +21,8 @@ public partial class LockOverview : UserControl
         if (capture == null || sender is not Button { DataContext: LockEntry { HasPage: true } entry }) return;
         var target = ResourceLocator.From(capture, entry.Resource.Resource);
         Window dialog = entry.Resource.Rid == null
-            ? new PageWindow(KeyServer.Text.Trim(), target)
-            : new RecordWindow(KeyServer.Text.Trim(), capture, entry);
+            ? new PageWindow(KeyServer.Text.Trim(), target, Cache.Mapping)
+            : new RecordWindow(KeyServer.Text.Trim(), capture, entry, Cache.Mapping);
         dialog.Owner = Window.GetWindow(this);
         dialog.ShowDialog();
     }
@@ -31,7 +31,7 @@ public partial class LockOverview : UserControl
     {
         if (capture == null || sender is not Button { DataContext: LockEntry entry } ||
             entry.KeyValue == null || entry.Candidate != keyValues.GetValueOrDefault(entry.Number)) return;
-        new RecordWindow(KeyServer.Text.Trim(), capture, entry) { Owner = Window.GetWindow(this) }.ShowDialog();
+        new RecordWindow(KeyServer.Text.Trim(), capture, entry, Cache.Mapping) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     private void OpenProcedure(object sender, RoutedEventArgs e)
@@ -98,7 +98,8 @@ public partial class LockOverview : UserControl
     internal void BeginImport()
     {
         StopLookups();
-        Cache = new();
+        restored.Clear();
+        Cache = originalCache = new();
     }
 
     private DeadlockGraph? capture;
@@ -227,7 +228,7 @@ public partial class LockOverview : UserControl
                 try
                 {
                     var result = await KeyRecordReader.ReadAsync(server, target.Database ?? "", source,
-                        target, false, operation.Token);
+                        target, false, operation.Token, Cache.Mapping);
                     operation.Token.ThrowIfCancellationRequested();
                     if (result.Key != null)
                     {
@@ -272,6 +273,7 @@ public partial class LockOverview : UserControl
     {
         StopLookups();
         capture = source;
+        server = SelectTarget(source, server);
         KeyServer.Text = server;
         bool keys = source?.Resources.Any(r => r.Type == "keylock") == true;
         bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
