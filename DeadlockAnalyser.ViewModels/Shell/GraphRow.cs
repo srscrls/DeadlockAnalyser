@@ -1,6 +1,6 @@
 using DeadlockAnalyser.Core.Models;
 
-namespace DeadlockAnalyser.Shell;
+namespace DeadlockAnalyser.ViewModels.Shell;
 
 public record GraphRow(int Number, DeadlockGraph Graph)
 {

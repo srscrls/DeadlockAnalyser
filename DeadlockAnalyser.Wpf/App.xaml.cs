@@ -9,6 +9,7 @@ using DeadlockAnalyser.Infrastructure.SqlServer.Resources;
 using DeadlockAnalyser.Overview;
 using DeadlockAnalyser.Shared.Dialogs;
 using DeadlockAnalyser.Shell;
+using DeadlockAnalyser.ViewModels.Shell;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeadlockAnalyser;
@@ -33,6 +34,7 @@ public partial class App : Application
         services.AddSingleton<IFilePicker, FilePicker>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddTransient<LockOverview>();
+        services.AddTransient<ShellViewModel>();
         services.AddTransient<MainWindow>();
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

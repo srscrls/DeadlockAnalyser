@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Processes;
 using System.Windows;
 using System.Windows.Controls;
 using DeadlockAnalyser.Core.Overview;
@@ -12,10 +13,10 @@ public partial class ProcessesView : UserControl
 
     internal void ShowGraph(GraphDetails? graph)
     {
-        Workers.ItemsSource = graph?.Processes;
-        WorkerEcid.Visibility = graph?.Processes.Any(p => p.Process.Ecid is not (null or "" or "0")) == true
-            ? Visibility.Visible : Visibility.Collapsed;
-        Workers.SelectedItem = graph?.Processes.FirstOrDefault(p => p.IsVictim) ?? graph?.Processes.FirstOrDefault();
+        var model = new ProcessesViewModel(graph);
+        DataContext = model;
+        WorkerEcid.Visibility = model.ShowEcid ? Visibility.Visible : Visibility.Collapsed;
+        Workers.SelectedItem = model.InitialWorker;
         if (Workers.SelectedItem != null) Workers.ScrollIntoView(Workers.SelectedItem);
     }
 

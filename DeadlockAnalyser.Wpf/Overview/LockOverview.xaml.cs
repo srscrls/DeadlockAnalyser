@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Overview;
 using System.Windows.Controls;
 using System.Windows;
 using DeadlockAnalyser.Core.Caching;
@@ -166,12 +167,10 @@ public partial class LockOverview : UserControl
     {
         KeysChanged?.Invoke(keyValues);
         if (graph == null) return;
-        var path = paths.Paths.ElementAtOrDefault(PathPicker.SelectedIndex - 1);
         var selected = (OverviewGrid.SelectedItem as LockRow)?.Worker;
-        cycleRows = LockRow.Build(graph, path, keyValues);
-        steps = path == null ? [] : WalkthroughStep.Build(cycleRows);
+        model.Select(PathPicker.SelectedIndex, keyValues);
         if (position >= 0) ShowStep(position);
-        else DisplayRows(cycleRows, Math.Max(0, Array.FindIndex(cycleRows, r => r.Worker == selected)));
+        else DisplayRows(model.Rows, Math.Max(0, Array.FindIndex(model.Rows, r => r.Worker == selected)));
     }
 
     internal void StopLookups()
@@ -180,11 +179,11 @@ public partial class LockOverview : UserControl
         StopProcedures();
     }
 
-    private bool useModal;
+    private OverviewViewModel model = new(null, new([], false));
 
     private void OpenWalkthrough(object sender, RoutedEventArgs e)
     {
-        if (graph == null || !useModal) return;
+        if (graph == null || !model.UseModal) return;
         if (dialogs.Walkthrough(Window.GetWindow(this), graph, paths, Math.Max(0, PathPicker.SelectedIndex - 1),
                 keyValues, KeyServer.Text.Trim(), Cache, capture))
             RefreshStatements();
@@ -192,7 +191,7 @@ public partial class LockOverview : UserControl
 
     private void UpdateRefreshButton()
     {
-        WalkthroughButton.IsEnabled = useModal && lookup == null && procedureLookup == null;
+        WalkthroughButton.IsEnabled = model.UseModal && lookup == null && procedureLookup == null;
         RefreshResources.IsEnabled = capture != null && lookup == null && procedureLookup == null &&
             !string.IsNullOrWhiteSpace(KeyServer.Text);
     }
@@ -294,9 +293,9 @@ public partial class LockOverview : UserControl
         ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
         graph = details;
         paths = cycles;
-        useModal = details != null && cycles.Paths.Count > 0 && WalkthroughSequence.SupportsModal(details);
-        WalkthroughButton.Visibility = useModal ? Visibility.Visible : Visibility.Collapsed;
-        StartButton.Visibility = useModal ? Visibility.Collapsed : Visibility.Visible;
+        model = new(details, cycles);
+        WalkthroughButton.Visibility = model.UseModal ? Visibility.Visible : Visibility.Collapsed;
+        StartButton.Visibility = model.UseModal ? Visibility.Collapsed : Visibility.Visible;
         if (keys && source != null)
         {
             var saved = Cache.Keys(source, server.Trim());
@@ -307,21 +306,17 @@ public partial class LockOverview : UserControl
                 KeyStatus.Text = $"{saved.Count} of {total} cached key candidates · historical values may differ";
         }
         KeysChanged?.Invoke(keyValues);
-        PathPicker.Items.Clear();
-        PathPicker.Items.Add("All workers");
-        int i = 0;
-        foreach (var path in paths.Paths)
-            PathPicker.Items.Add($"Cycle {++i} · {path.Length} workers");
-        PathPicker.IsEnabled = i > 0;
-        PathPicker.SelectedIndex = paths.Paths.Count == 1 && !paths.Truncated ? 1 : 0;
+        // Equal cycle labels can preserve the previous selection across graphs or database mappings.
+        PathPicker.SelectedIndex = -1;
+        PathPicker.ItemsSource = model.Choices;
+        PathPicker.IsEnabled = model.Choices.Length > 1;
+        PathPicker.SelectedIndex = model.InitialIndex;
         UpdateRefreshButton();
         if (details != null) StartProcedures(cachedOnly: !autoLoad);
         if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
     }
 
     public event Action<int>? CycleSelected;
-    private LockRow[] cycleRows = [];
-    private WalkthroughStep[] steps = [];
     private int position = -1;
 
     public void SelectCycle(int index)
@@ -333,7 +328,7 @@ public partial class LockOverview : UserControl
     private void StartWalk(object sender, RoutedEventArgs e)
     {
         if (PathPicker.SelectedIndex == 0) PathPicker.SelectedIndex = 1;
-        if (steps.Length == 0) return;
+        if (model.Steps.Length == 0) return;
         ShowStep(0);
     }
 
@@ -342,17 +337,17 @@ public partial class LockOverview : UserControl
 
     private void ShowStep(int index)
     {
-        if (index < 0 || index >= steps.Length) return;
+        if (index < 0 || index >= model.Steps.Length) return;
         position = index;
-        var step = steps[index];
+        var step = model.Steps[index];
         WalkPanel.Visibility = Visibility.Visible;
         Legend.Visibility = Visibility.Collapsed;
         StartButton.Content = "Restart";
         BackStep.IsEnabled = index > 0;
-        NextStep.IsEnabled = index < steps.Length - 1;
-        StepNumber.Text = $"Step {index + 1} of {steps.Length}";
+        NextStep.IsEnabled = index < model.Steps.Length - 1;
+        StepNumber.Text = $"Step {index + 1} of {model.Steps.Length}";
         Story.Text = step.Description + (NextStep.IsEnabled ? "" : "   •   Circular wait complete");
-        DisplayRows(WalkthroughStep.Reveal(cycleRows, steps, index), step.WorkerIndex);
+        DisplayRows(WalkthroughStep.Reveal(model.Rows, model.Steps, index), step.WorkerIndex);
     }
 
     private void ShowComplete(object sender, RoutedEventArgs e) => EndWalk();
@@ -363,8 +358,8 @@ public partial class LockOverview : UserControl
         WalkPanel.Visibility = Visibility.Collapsed;
         Legend.Visibility = Visibility.Visible;
         StartButton.Content = "Step through";
-        StartButton.IsEnabled = !useModal && paths.Paths.Count > 0;
-        DisplayRows(cycleRows, 0);
+        StartButton.IsEnabled = !model.UseModal && paths.Paths.Count > 0;
+        DisplayRows(model.Rows, 0);
     }
 
     private void DisplayRows(LockRow[] rows, int selected)
@@ -381,18 +376,12 @@ public partial class LockOverview : UserControl
     private void SelectPath(object sender, SelectionChangedEventArgs e)
     {
         if (PathPicker.SelectedIndex < 0) return;
-        var path = paths.Paths.ElementAtOrDefault(PathPicker.SelectedIndex - 1);
-        var rows = graph == null ? [] : LockRow.Build(graph, path, keyValues);
+        model.Select(PathPicker.SelectedIndex, keyValues);
         OverviewGrid.Items.SortDescriptions.Clear();
         foreach (var column in OverviewGrid.Columns) column.SortDirection = null;
-        OverviewGrid.CanUserSortColumns = path == null;
-        cycleRows = rows;
-        steps = path == null ? [] : WalkthroughStep.Build(rows);
-        if (path != null) CycleSelected?.Invoke(PathPicker.SelectedIndex - 1);
-        string prefix = rows.Any(r => r.Worker.IsVictim) ? "" : "No victim shown · ";
-        Headline.Text = graph == null ? "Open a deadlock to see who is waiting for whom." :
-            path == null ? $"{prefix}{rows.Length} workers     |     {paths.Paths.Count}{(paths.Truncated ? "+" : "")} {(paths.Paths.Count == 1 ? "cycle" : "cycles")}"
-            : $"{prefix}Follow the rows down and back to the first worker";
+        OverviewGrid.CanUserSortColumns = model.CanSort;
+        if (PathPicker.SelectedIndex > 0) CycleSelected?.Invoke(PathPicker.SelectedIndex - 1);
+        Headline.Text = model.Headline;
         EndWalk();
     }
 }

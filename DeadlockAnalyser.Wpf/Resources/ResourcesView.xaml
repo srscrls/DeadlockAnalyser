@@ -39,7 +39,7 @@
             <ColumnDefinition Width="10"/>
             <ColumnDefinition Width="3*"/>
         </Grid.ColumnDefinitions>
-        <DataGrid x:Name="Locks" Grid.ColumnSpan="3" SelectionChanged="SelectResource" RowHeight="56">
+        <DataGrid x:Name="Locks" ItemsSource="{Binding Rows}" Grid.ColumnSpan="3" SelectionChanged="SelectResource" RowHeight="56">
             <DataGrid.Resources>
                 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E5F1FA"/>
                 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#183249"/>

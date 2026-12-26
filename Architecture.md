@@ -1,6 +1,6 @@
 # Finding your way around DeadlockAnalyser
 
-Start with [App.xaml.cs](DeadlockAnalyser/App.xaml.cs) for service registration and [Shell/MainWindow.xaml](DeadlockAnalyser/Shell/MainWindow.xaml) for the tabs. The startup project and executable are both still named DeadlockAnalyser.
+Start with [App.xaml.cs](DeadlockAnalyser.Wpf/App.xaml.cs) for service registration and [Shell/MainWindow.xaml](DeadlockAnalyser.Wpf/Shell/MainWindow.xaml) for the tabs. The startup project is `DeadlockAnalyser.Wpf` and produces `DeadlockAnalyser.exe`.
 
 ## Where to make a change
 
@@ -21,17 +21,32 @@ Paths in the first column are under the WPF project. The second column lists the
 | DatabaseMappingUI | Resources, Caching | Choosing and validating a restored database |
 | Shared | — | Dialogs, file pickers, colours and SQL rendering |
 
-Each tab owns its layout and local interactions in a UserControl. Start with [LockOverview](DeadlockAnalyser/Overview/LockOverview.xaml), [ProcessesView](DeadlockAnalyser/Processes/ProcessesView.xaml), [ResourcesView](DeadlockAnalyser/Resources/ResourcesView.xaml), [AnalysisView](DeadlockAnalyser/Analysis/AnalysisView.xaml) or [ComparisonView](DeadlockAnalyser/Comparison/ComparisonView.xaml). Each control's code-behind sits beside its XAML.
+Each tab owns its layout and local interactions in a UserControl. Start with [LockOverview](DeadlockAnalyser.Wpf/Overview/LockOverview.xaml), [ProcessesView](DeadlockAnalyser.Wpf/Processes/ProcessesView.xaml), [ResourcesView](DeadlockAnalyser.Wpf/Resources/ResourcesView.xaml), [AnalysisView](DeadlockAnalyser.Wpf/Analysis/AnalysisView.xaml) or [ComparisonView](DeadlockAnalyser.Wpf/Comparison/ComparisonView.xaml). Each control's code-behind sits beside its XAML.
 
-[MainWindow](DeadlockAnalyser/Shell/MainWindow.xaml.cs) coordinates the selected deadlock, cycle changes and requests to open other windows. The shell hosts the injected Overview control and connects the other four controls through XAML. [MainWindow.Import.cs](DeadlockAnalyser/Shell/MainWindow.Import.cs) handles imports and passes the batch to Comparison. The tests mirror the Core folders.
+[MainWindow](DeadlockAnalyser.Wpf/Shell/MainWindow.xaml.cs) coordinates the selected deadlock, cycle changes and requests to open other windows. The shell hosts the injected Overview control and connects the other four controls through XAML. [MainWindow.Import.cs](DeadlockAnalyser.Wpf/Shell/MainWindow.Import.cs) handles imports and passes the batch to Comparison. [ShellViewModel](DeadlockAnalyser.ViewModels/Shell/ShellViewModel.cs) holds the selected graph, cycle list, import summary and server options.
+
+## Where tab behaviour lives
+
+The folders in [DeadlockAnalyser.ViewModels](DeadlockAnalyser.ViewModels) match the WPF feature folders. Start in the view model for decisions about what to show. Start in the WPF control for layout, scrolling, events, dialogs and asynchronous lookup coordination.
+
+| View model | Responsibilities |
+| --- | --- |
+| Overview | Cycle choices, initial selection, walkthrough eligibility, lock rows, steps and headline |
+| Processes | Worker list, victim selection and ECID visibility |
+| Resources | Resource rows, resolved key badges, owner and waiter details and optional columns |
+| Analysis | Cycle labels, incomplete results and reports with current key values |
+| Comparison | Matching graphs, default pair, differences and selection hints |
+
+When changing the database mapping, rebuild the Overview selection even if the cycle labels are identical. Otherwise WPF can keep the previous selection and skip refreshing the displayed rows. The regression tests for presentation logic live in [Tests/ViewModels](DeadlockAnalyser.Tests/ViewModels).
 
 ## Project boundaries
 
 - **Core** owns the model, deterministic analysis, cache and [external resource interfaces](DeadlockAnalyser.Core/Interfaces). It has no SQL client, WPF or filesystem dependency.
+- **ViewModels** references only Core. The shell and tab view models run without WPF or a database.
 - **Parsing** reads deadlock XML from a stream supplied by the caller. It references Core.
 - **Infrastructure** implements the external readers and references Core and Parsing. [FileSystem](DeadlockAnalyser.Infrastructure/FileSystem) opens files. [SqlServer](DeadlockAnalyser.Infrastructure/SqlServer) contains all database operations.
-- **DeadlockAnalyser** contains WPF. Only startup references concrete Infrastructure services. The views receive interfaces through their constructors. [DialogService](DeadlockAnalyser/Shared/Dialogs/DialogService.cs) combines those services with the selected graph, worker and cache when opening a modal window.
-- **Tests** references Parsing and Core. Run `dotnet test DeadlockAnalyser.sln` without connecting to a database.
+- **DeadlockAnalyser.Wpf** contains WPF. Only startup references concrete Infrastructure services. The views receive interfaces through their constructors. [DialogService](DeadlockAnalyser.Wpf/Shared/Dialogs/DialogService.cs) combines those services with the selected graph, worker and cache when opening a modal window.
+- **Tests** uses ViewModels, Parsing and Core. Run `dotnet test DeadlockAnalyser.sln` without connecting to a database.
 
 ## Trace a lookup
 

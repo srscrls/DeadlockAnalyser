@@ -12,7 +12,7 @@
             <ColumnDefinition Width="10"/>
             <ColumnDefinition Width="3*"/>
         </Grid.ColumnDefinitions>
-        <DataGrid RowHeight="62" x:Name="Workers" Grid.ColumnSpan="3">
+        <DataGrid RowHeight="62" x:Name="Workers" ItemsSource="{Binding Workers}" Grid.ColumnSpan="3">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="76"/>
                 <DataGridTextColumn Header="SPID" Binding="{Binding Process.Spid}" Width="65"/>

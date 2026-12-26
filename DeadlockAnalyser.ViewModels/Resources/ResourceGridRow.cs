@@ -2,10 +2,10 @@ using System.ComponentModel;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources.Keys;
 
-namespace DeadlockAnalyser.Resources;
+namespace DeadlockAnalyser.ViewModels.Resources;
 
 // Keep live server values separate from the immutable deadlock report.
-internal sealed class ResourceGridRow(ResourceDetails item) : INotifyPropertyChanged
+public sealed class ResourceGridRow(ResourceDetails item) : INotifyPropertyChanged
 {
     public ResourceDetails Item { get; } = item;
     private KeyCandidate? candidate;
