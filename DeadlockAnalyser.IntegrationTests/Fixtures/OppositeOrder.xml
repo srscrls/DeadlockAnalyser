@@ -1,0 +1,23 @@
+<deadlock>
+  <victim-list><victimProcess id="a" /></victim-list>
+  <process-list>
+    <process id="a" spid="51" currentdbname="Example" trancount="1">
+      <executionStack><frame procname="Example.dbo.Post" line="3">UPDATE dbo.Sales SET Amount=1 WHERE Id=2</frame></executionStack>
+      <inputbuf>EXEC dbo.Post</inputbuf>
+    </process>
+    <process id="b" spid="52" currentdbname="Example" trancount="1">
+      <executionStack><frame procname="Example.dbo.Reverse" line="3">UPDATE dbo.Sales SET Amount=2 WHERE Id=1</frame></executionStack>
+      <inputbuf>EXEC dbo.Reverse</inputbuf>
+    </process>
+  </process-list>
+  <resource-list>
+    <keylock id="one" objectname="Example.dbo.Sales" indexname="PK_Sales">
+      <owner-list><owner id="a" mode="X"/></owner-list>
+      <waiter-list><waiter id="b" mode="X" requestType="wait"/></waiter-list>
+    </keylock>
+    <keylock id="two" objectname="Example.dbo.Sales" indexname="PK_Sales">
+      <owner-list><owner id="b" mode="X"/></owner-list>
+      <waiter-list><waiter id="a" mode="X" requestType="wait"/></waiter-list>
+    </keylock>
+  </resource-list>
+</deadlock>

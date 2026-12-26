@@ -4,3 +4,5 @@
 *.user
 *.suo
 TestResults/
+
+/Integration.local.runsettings
