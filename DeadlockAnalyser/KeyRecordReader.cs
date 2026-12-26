@@ -12,19 +12,22 @@ public static class KeyRecordReader
     // Read both sets of key columns because sys.index_columns can omit implicit locators.
     private const string Verify = """
         SELECT QUOTENAME(s.name), QUOTENAME(t.name), QUOTENAME(c.name), p.rows,
-               QUOTENAME(i.name), ic.index_id, i.index_id, i.has_filter, i.filter_definition
+               QUOTENAME(i.name), ic.index_id, i.index_id, i.has_filter, i.filter_definition,
+               p.partition_number, ps.function_id, QUOTENAME(pf.name), QUOTENAME(pc.name)
         FROM sys.partitions p
         JOIN sys.tables t ON t.object_id=p.object_id
         JOIN sys.schemas s ON s.schema_id=t.schema_id
         JOIN sys.indexes i ON i.object_id=p.object_id AND i.index_id=p.index_id
+        LEFT JOIN sys.partition_schemes ps ON ps.data_space_id=i.data_space_id
+        LEFT JOIN sys.partition_functions pf ON pf.function_id=ps.function_id
+        LEFT JOIN sys.index_columns pic ON pic.object_id=i.object_id AND pic.index_id=i.index_id AND pic.partition_ordinal=1
+        LEFT JOIN sys.columns pc ON pc.object_id=pic.object_id AND pc.column_id=pic.column_id
         JOIN sys.indexes ci ON ci.object_id=t.object_id AND ci.type=1 AND ci.is_unique=1 AND ci.is_disabled=0
         JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id IN (i.index_id, ci.index_id)
         JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
         WHERE DB_ID()=@db AND p.hobt_id=@hobt AND s.name=@schema AND t.name=@table
           AND i.name=@index AND i.type IN (1,2) AND i.is_disabled=0 AND i.is_hypothetical=0
           AND ic.key_ordinal>0 AND (@object IS NULL OR p.object_id=@object)
-          AND NOT EXISTS (SELECT 1 FROM sys.partitions p2 WHERE p2.object_id=p.object_id
-                          AND p2.index_id IN (i.index_id, ci.index_id) AND p2.partition_number<>1)
         ORDER BY CASE WHEN ic.index_id=i.index_id THEN 0 ELSE 1 END, ic.key_ordinal
         """;
 
@@ -50,14 +53,23 @@ public static class KeyRecordReader
         cmd.Parameters.Add("@index", SqlDbType.NVarChar, 4000).Value = target.Resource.IndexName;
         var keys = new List<string>();
         string? table = null, index = null;
-        string? filter = null;
+        string? filter = null, partition = null;
+        int partitionNumber = 0;
         bool hasAccessKey = false, hasLocator = false;
         await using (var catalog = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false))
         {
             while (await catalog.ReadAsync(token).ConfigureAwait(false))
             {
                 if (catalog.GetInt64(3) > 100_000)
-                    return (null, "Lookup skipped. The index exceeds the 100,000 estimated row scan limit.", []);
+                    return (null, "Lookup skipped. The index partition exceeds the 100,000 estimated row scan limit.", []);
+                // Use the partition scheme of the captured index, even for nonaligned indexes.
+                if (table == null && !catalog.IsDBNull(10))
+                {
+                    if (catalog.IsDBNull(11) || catalog.IsDBNull(12))
+                        return (null, "Partition metadata is unavailable.", []);
+                    partition = $"$PARTITION.{catalog.GetString(11)}({catalog.GetString(12)}) = @partition";
+                    partitionNumber = catalog.GetInt32(9);
+                }
                 if (table == null && catalog.GetBoolean(7))
                 {
                     filter = IndexFilter.Predicate(catalog.IsDBNull(8) ? null : catalog.GetString(8));
@@ -75,7 +87,7 @@ public static class KeyRecordReader
             }
         }
         if (table == null || index == null || !hasAccessKey || !hasLocator)
-            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a single-partition rowstore index and a unique clustered key.", []);
+            return (null, "No verified match. Check database ID, HoBT, table, index and permissions. Requires a rowstore index and a unique clustered key.", []);
 
         // Use catalog-quoted names and the regenerated predicate, never captured SQL.
         // A literal predicate lets the optimizer prove that the forced index covers the query.
@@ -84,13 +96,18 @@ public static class KeyRecordReader
         // index for both the initial key lookup and the on-demand full record.
         string projection = fullRow ? "*" : string.Join(", ", keys);
         cmd.Parameters.Clear();
+        if (partition != null)
+        {
+            restriction += partition + " AND ";
+            cmd.Parameters.Add("@partition", SqlDbType.Int).Value = partitionNumber;
+        }
         cmd.Parameters.Add("@hash", SqlDbType.VarChar, 14).Value = $"({hash})";
         cmd.CommandText = $"""
             SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, QUOTED_IDENTIFIER ON;
             SET NUMERIC_ROUNDABORT OFF;
             SELECT TOP (2) {projection} FROM {table} WITH (INDEX({index}))
             WHERE {restriction}%%lockres%% = @hash
-            OPTION (MAXDOP 1{(filter == null ? "" : ", RECOMPILE")})
+            OPTION (MAXDOP 1{(filter == null && partition == null ? "" : ", RECOMPILE")})
             """;
         await using var rows = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
         if (!await rows.ReadAsync(token).ConfigureAwait(false))
