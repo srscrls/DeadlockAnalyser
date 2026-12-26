@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Shared;
 using System.Data.Common;
 using System.Windows.Controls;
 using System.Windows;
@@ -10,7 +11,7 @@ namespace DeadlockAnalyser.Resources.Pages;
 
 public partial class PageWindow : Window
 {
-    private readonly CancellationTokenSource closing = new();
+    private readonly AsyncOperation lookup = new();
 
     private void GenerateColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
     {
@@ -26,13 +27,14 @@ public partial class PageWindow : Window
         Heading.Text = $"{Title} · {target.Database} · {server}";
         Details.Text = target.Resource.ObjectName;
         Status.Text = "Checking page ownership and reading DBCC PAGE…";
-        Closed += (_, _) => closing.Cancel();
+        Closed += (_, _) => lookup.Discard();
         Loaded += async (_, _) =>
         {
+            using var operation = lookup.Start();
             try
             {
-                var (info, fields) = await reader.ReadAsync(server, mapping?.Resolve(target, server) ?? target, closing.Token);
-                if (closing.IsCancellationRequested) return;
+                var (info, fields) = await reader.ReadAsync(server, mapping?.Resolve(target, server) ?? target, operation.Token);
+                if (!operation.CanPublish) return;
                 var records = PageField.Records(fields);
                 Details.Text = info;
                 Records.ItemsSource = records.DefaultView;
@@ -44,7 +46,7 @@ public partial class PageWindow : Window
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is DbException or InvalidOperationException or ArgumentException or TimeoutException)
             {
-                Status.Text = $"Page unavailable. {ex.Message}";
+                if (operation.CanPublish) Status.Text = $"Page unavailable. {ex.Message}";
             }
         };
     }

@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Shared;
 using System.Data.Common;
 using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Interfaces;
@@ -17,7 +18,7 @@ public sealed class SqlSourceViewModel
     private readonly LockEntry[] locks;
     private readonly SqlObjectAddress original;
     private readonly Dictionary<SqlSourceType, SqlSource> drafts = [];
-    private CancellationTokenSource? operation;
+    private readonly AsyncOperation operation = new();
 
     public string Context { get; }
     public IReadOnlyList<SqlSourceTarget> Targets { get; }
@@ -105,7 +106,7 @@ public sealed class SqlSourceViewModel
         return ValidateAsync(async token => SqlSource.FromFile(Path.GetFileName(path), await files.ReadAsync(path, token)));
     }
 
-    public void Cancel() => operation?.Cancel();
+    public void Cancel() => operation.Discard();
 
     private void Publish(SqlSourceValidation result)
     {
@@ -118,9 +119,7 @@ public sealed class SqlSourceViewModel
     private async Task ValidateAsync(Func<CancellationToken, Task<SqlSource>>? read = null)
     {
         var tab = Tab;
-        Cancel();
-        using var pending = new CancellationTokenSource();
-        operation = pending;
+        using var pending = operation.Start();
         var token = pending.Token;
         try
         {
@@ -129,7 +128,7 @@ public sealed class SqlSourceViewModel
                 drafts.Remove(tab);
                 Publish(new("Reading SQL source…"));
                 var result = await read(token);
-                if (token.IsCancellationRequested) return;
+                if (!pending.CanPublish) return;
                 drafts[tab] = result;
             }
             var source = drafts.GetValueOrDefault(tab);
@@ -143,16 +142,15 @@ public sealed class SqlSourceViewModel
             Publish(new(target == null ? "Matching the captured statement…" : "Checking dependency definition…"));
             if (tab == SqlSourceType.Paste) await Task.Delay(300, token);
             var sql = await Task.Run(() => target?.Preview(source.Definition) ?? SqlInspection.Create(frame, source.Definition, locks), token);
-            if (token.IsCancellationRequested) return;
+            if (!pending.CanPublish) return;
             Publish(SqlSourceValidation.Matched(source, sql));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException
             or ArgumentException or InvalidOperationException or TimeoutException)
         {
-            if (!token.IsCancellationRequested) Publish(new(ex.Message, Failed: true));
+            if (pending.CanPublish) Publish(new(ex.Message, Failed: true));
         }
-        finally { if (operation == pending) operation = null; }
     }
 
 }

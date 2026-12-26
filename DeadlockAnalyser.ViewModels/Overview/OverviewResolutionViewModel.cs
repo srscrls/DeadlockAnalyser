@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Shared;
 using DeadlockAnalyser.Core.Caching;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
@@ -14,8 +15,8 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
     private DeadlockGraph? capture;
     private ResolutionCache cache = new();
     private string server = "";
-    private CancellationTokenSource? keyRead;
-    private CancellationTokenSource? statementRead;
+    private readonly AsyncOperation keyRead = new();
+    private readonly AsyncOperation statementRead = new();
     private readonly Dictionary<(string, int, string, string), StatementBadge> badges = [];
     private int total;
 
@@ -23,8 +24,8 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
     public string KeyStatus { get; private set; } = Hint;
     public string? KeyDetails { get; private set; }
     public string ProcedureStatus { get; private set; } = "";
-    public bool ReadingKeys => keyRead != null;
-    public bool Busy => ReadingKeys || statementRead != null;
+    public bool ReadingKeys => keyRead.IsRunning;
+    public bool Busy => ReadingKeys || statementRead.IsRunning;
     public bool CanRefresh => !Busy && capture != null && graph != null && server.Length > 0;
     public bool CanResolve => ReadingKeys || Values.Count < total;
     public bool HasKeys => total > 0;
@@ -54,18 +55,13 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
 
     public void Stop()
     {
-        // Detach before cancelling. A reader may complete inline during Cancel().
-        var previous = keyRead;
-        keyRead = null;
-        previous?.Cancel();
+        keyRead.Discard();
         StopStatements();
     }
 
     private void StopStatements()
     {
-        var previous = statementRead;
-        statementRead = null;
-        previous?.Cancel();
+        statementRead.Discard();
         badges.Clear();
         ProcedureStatus = "";
         StatementsChanged?.Invoke();
@@ -91,29 +87,27 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
     {
         StopStatements();
         if (graph == null) return;
-        using var operation = new CancellationTokenSource();
-        statementRead = operation;
+        using var operation = statementRead.Start();
         ProcedureStatus = "Reading procedure definitions…";
         Changed?.Invoke();
         try
         {
             var status = await procedures.InspectAsync(graph, cache, server, cachedOnly, (entry, match) =>
             {
-                if (statementRead == operation && match != null)
+                if (operation.CanPublish && match != null)
                     badges[CardKey(entry)] = StatementBadge.From(match);
             }, operation.Token);
-            if (statementRead == operation) ProcedureStatus = status;
+            if (operation.CanPublish) ProcedureStatus = status;
         }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (statementRead == operation) ProcedureStatus = $"Procedure inspection failed · {ex.Message}";
+            if (operation.CanPublish) ProcedureStatus = $"Procedure inspection failed · {ex.Message}";
         }
         finally
         {
-            if (statementRead == operation)
+            if (operation.Finish())
             {
-                statementRead = null;
                 StatementsChanged?.Invoke();
                 Changed?.Invoke();
             }
@@ -144,7 +138,7 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
         Changed?.Invoke();
     }
 
-    public void CancelKeys() => keyRead?.Cancel();
+    public void CancelKeys() => keyRead.Cancel();
 
     public async Task ResolveAsync(bool automatic = false)
     {
@@ -156,18 +150,17 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
             Changed?.Invoke();
             return;
         }
-        using var operation = new CancellationTokenSource();
-        keyRead = operation;
+        using var operation = keyRead.Start();
         Changed?.Invoke();
         try
         {
             var failures = await keys.ResolveAsync(capture, cache, server, automatic, message =>
             {
-                if (keyRead != operation) return;
+                if (!operation.CanPublish) return;
                 KeyStatus = message;
                 Changed?.Invoke();
             }, operation.Token);
-            if (keyRead != operation) return;
+            if (!operation.IsCurrent) return;
             ReadCachedKeys();
             KeyStatus = failures.Count == 0 ? Summary("current") :
                 $"{Values.Count} of {total} current key candidates · hover for skipped resources";
@@ -175,15 +168,14 @@ public sealed class OverviewResolutionViewModel(KeyLookup keys, ProcedureLookup 
         }
         catch (Exception ex)
         {
-            if (keyRead != operation) return;
+            if (!operation.IsCurrent) return;
             ReadCachedKeys();
-            KeyStatus = operation.IsCancellationRequested ? "Lookup cancelled." : $"Key lookup failed · {ex.Message}";
+            KeyStatus = operation.Token.IsCancellationRequested ? "Lookup cancelled." : $"Key lookup failed · {ex.Message}";
         }
         finally
         {
-            if (keyRead == operation)
+            if (operation.Finish())
             {
-                keyRead = null;
                 KeysChanged?.Invoke();
                 Changed?.Invoke();
             }

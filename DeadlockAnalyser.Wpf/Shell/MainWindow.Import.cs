@@ -1,9 +1,12 @@
 using System.Windows;
+using DeadlockAnalyser.ViewModels.Shared;
 
 namespace DeadlockAnalyser.Shell;
 
 public partial class MainWindow
 {
+    private readonly AsyncOperation fileImport = new();
+
     private async void OpenFile(object sender, RoutedEventArgs e)
     {
         var paths = picker.ChooseDeadlocks(this);
@@ -12,14 +15,38 @@ public partial class MainWindow
 
     public async Task ImportFiles(string[] paths)
     {
-        OpenButton.IsEnabled = SqlButton.IsEnabled = false;
+        using var operation = fileImport.Start();
+        SetImporting(true);
         Status.Text = $"Reading {paths.Length} file(s)…";
+        Status.ToolTip = null;
         try
         {
-            await model.ImportFilesAsync(paths, CancellationToken.None);
-            DisplayBatch();
+            await model.ImportFilesAsync(paths, operation.Token);
+            if (operation.CanPublish) DisplayBatch();
         }
-        finally { OpenButton.IsEnabled = SqlButton.IsEnabled = true; }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            if (operation.CanPublish) Status.Text = $"Import failed · {ex.Message}";
+        }
+        finally
+        {
+            if (operation.Finish()) SetImporting(false);
+        }
+    }
+
+    private void SetImporting(bool active)
+    {
+        OpenButton.IsEnabled = SqlButton.IsEnabled = !active;
+        CancelImportButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void CancelImport(object sender, RoutedEventArgs e)
+    {
+        fileImport.Discard();
+        SetImporting(false);
+        Status.Text = "Import cancelled.";
+        Status.ToolTip = model.Notes;
     }
 
     private void OpenEvents(object sender, RoutedEventArgs e)

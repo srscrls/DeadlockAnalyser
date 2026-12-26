@@ -40,7 +40,11 @@ public partial class MainWindow : Window
             Summary.SelectedIndex = graph.Number - 1;
             Views.SelectedItem = OverviewTab;
         };
-        Closed += (_, _) => Overview.StopLookups();
+        Closed += (_, _) =>
+        {
+            fileImport.Discard();
+            Overview.StopLookups();
+        };
     }
 
     private void SelectGraph(object sender, SelectionChangedEventArgs e)

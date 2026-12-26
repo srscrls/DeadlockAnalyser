@@ -31,6 +31,8 @@
     </Window.Resources>
     <DockPanel Margin="22">
         <DockPanel DockPanel.Dock="Top">
+            <Button x:Name="CancelImportButton" DockPanel.Dock="Right" Click="CancelImport" Visibility="Collapsed"
+                    Content="_Cancel import" Padding="14,7" Margin="8,0,0,0"/>
             <Button x:Name="OpenButton" DockPanel.Dock="Right" Click="OpenFile" Padding="20,10"
                     Background="#12655E" Foreground="White" BorderThickness="0" Content="_Open deadlock files..."/>
             <Button x:Name="SqlButton" DockPanel.Dock="Right" Click="OpenEvents" Content="_SQL Server…" Margin="0,0,8,0" Padding="14,7"/>

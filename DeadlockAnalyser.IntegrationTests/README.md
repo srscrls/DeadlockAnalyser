@@ -8,7 +8,7 @@ Run from the solution directory on Windows with the .NET 10 SDK. The WPF checks 
 dotnet test -c Release
 ~~~
 
-The synthetic XML fixture exercises file import, duplicate handling, cycle detection, lock explanations and walkthrough playback. The WPF checks exercise Overview, SQL inspection and walkthrough windows. Missing local parameters cause NUnit to skip the corresponding external tests. Configured paths that are missing or unreadable fail their tests.
+The synthetic XML fixture exercises file import, duplicate handling, cycle detection, lock explanations and walkthrough playback. The WPF checks exercise Overview, cancellation and retry of file imports, SQL inspection and walkthrough windows. Missing local parameters cause NUnit to skip the corresponding external tests. Configured paths that are missing or unreadable fail their tests.
 
 ## Local run
 
@@ -35,7 +35,7 @@ dotnet test DeadlockAnalyser.IntegrationTests -c Release --settings Integration.
 | Category | Coverage and prerequisites |
 |---|---|
 | Xml | Synthetic example and any configured XML collections |
-| Wpf | Four synthetic desktop checks and two configured live dialog checks |
+| Wpf | Five synthetic desktop checks and two configured live dialog checks |
 | LocalXml | All top-level XML files in the configured reports folder, including duplicates |
 | Simulations | The saved captures listed below, without SQL access |
 | SqlServer | Matching live simulation objects and captures, including keys, heap RID, page records, triggers and joins |

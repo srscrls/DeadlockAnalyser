@@ -19,7 +19,7 @@ public sealed class DeadlockFileReader(IDeadlockXmlReader xmlReader) : IDeadlock
                 try
                 {
                     using var file = File.OpenRead(path);
-                    var graphs = xmlReader.Read(file, out var repaired);
+                    var graphs = xmlReader.Read(file, out var repaired, token);
                     if (repaired) notes.Add($"{name} – closing tag repaired in memory");
                     input.AddRange(graphs.Select((g, i) => ($"{name} · graph {i + 1}", g)));
                 }
@@ -28,6 +28,6 @@ public sealed class DeadlockFileReader(IDeadlockXmlReader xmlReader) : IDeadlock
                     notes.Add($"{name} – skipped. {ex.Message}");
                 }
             }
-            return new DeadlockImportResult(ComparisonBatch.Build(input), notes);
+            return new DeadlockImportResult(ComparisonBatch.Build(input, token), notes);
         }, token);
 }

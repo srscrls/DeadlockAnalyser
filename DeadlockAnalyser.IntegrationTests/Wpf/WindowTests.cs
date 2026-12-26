@@ -38,6 +38,56 @@ public class WindowTests : IntegrationFixture
         });
     }
 
+    private sealed class DeferredFiles : IDeadlockFileReader
+    {
+        public Queue<TaskCompletionSource<DeadlockImportResult>> Reads { get; } = new();
+        public CancellationToken LastToken { get; private set; }
+
+        public Task<DeadlockImportResult> ReadAsync(string[] paths, CancellationToken token)
+        {
+            LastToken = token;
+            var read = new TaskCompletionSource<DeadlockImportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Reads.Enqueue(read);
+            return read.Task; // Simulate a blocking reader that cannot stop mid-file.
+        }
+    }
+
+    [Test]
+    public void CancelledFileImportPreservesSelectionAndLateCompletionCannotReplaceRetry()
+    {
+        var reader = new DeferredFiles();
+        var model = new ViewModels.Shell.ShellViewModel(reader);
+        var window = new MainWindow(model, Get<IFilePicker>(), Get<IDialogService>(), Get<LockOverview>());
+        var graph = Read(Example).Single();
+        DeadlockImportResult Batch(string source) => new(ComparisonBatch.Build([(source, graph)]), []);
+        WithWindow(window, () =>
+        {
+            var first = window.ImportFiles(["first"]);
+            reader.Reads.Dequeue().SetResult(Batch("first"));
+            Until(() => first.IsCompleted);
+            first.GetAwaiter().GetResult();
+            var selected = window.Summary.SelectedItem;
+            Assert.That(selected, Is.Not.Null);
+            var cancelled = window.ImportFiles(["cancelled"]);
+            var late = reader.Reads.Dequeue();
+            Assert.That(window.CancelImportButton.IsVisible, Is.True);
+            window.CancelImportButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(reader.LastToken.IsCancellationRequested, Is.True);
+            Assert.That(window.Summary.SelectedItem, Is.SameAs(selected));
+            Assert.That(window.OpenButton.IsEnabled && window.SqlButton.IsEnabled, Is.True);
+            var retry = window.ImportFiles(["retry"]);
+            reader.Reads.Dequeue().SetResult(Batch("retry"));
+            Until(() => retry.IsCompleted);
+            retry.GetAwaiter().GetResult();
+            late.SetResult(Batch("cancelled"));
+            Until(() => cancelled.IsCompleted);
+            cancelled.GetAwaiter().GetResult();
+            Assert.That(model.Selected?.Source, Is.EqualTo("retry"));
+            Assert.That(window.Summary.SelectedItem, Is.SameAs(model.Selected));
+            Assert.That(window.CancelImportButton.IsVisible, Is.False);
+        });
+    }
+
     [Test]
     public void InspectorRendersCapturedStatementAndReasons()
     {

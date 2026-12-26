@@ -8,9 +8,10 @@ namespace DeadlockAnalyser.Infrastructure.Xml;
 
 public sealed class DeadlockXmlReader : IDeadlockXmlReader
 {
-    public DeadlockGraph[] Read(Stream input, out bool repairedClosingTag)
+    public DeadlockGraph[] Read(Stream input, out bool repairedClosingTag, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        token.ThrowIfCancellationRequested();
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit,
@@ -18,24 +19,31 @@ public sealed class DeadlockXmlReader : IDeadlockXmlReader
             MaxCharactersInDocument = 32 * 1024 * 1024
         };
         var document = Load(input, settings, out repairedClosingTag);
-        var graphs = ParseGraphs(document).ToList();
+        var graphs = ParseGraphs(document, token).ToList();
 
         // Some Extended Events exports store the report as escaped XML.
         foreach (var value in document.Descendants().Where(e => e.Name.LocalName == "value"
             && !e.HasElements && e.Parent?.Attribute("name")?.Value == "xml_report"))
         {
+            token.ThrowIfCancellationRequested();
             using var text = new StringReader(value.Value);
             using var nested = XmlReader.Create(text, settings);
-            graphs.AddRange(ParseGraphs(XDocument.Load(nested)));
+            graphs.AddRange(ParseGraphs(XDocument.Load(nested), token));
         }
 
+        token.ThrowIfCancellationRequested();
         return graphs.Count > 0 ? graphs.ToArray()
             : throw new InvalidDataException("No SQL Server deadlock graph was found.");
     }
 
-    private static IEnumerable<DeadlockGraph> ParseGraphs(XDocument document) =>
-        document.Descendants().Where(e => e.Name.LocalName == "deadlock")
-            .Select(DeadlockGraphParser.Parse);
+    private static IEnumerable<DeadlockGraph> ParseGraphs(XDocument document, CancellationToken token)
+    {
+        foreach (var element in document.Descendants().Where(e => e.Name.LocalName == "deadlock"))
+        {
+            token.ThrowIfCancellationRequested();
+            yield return DeadlockGraphParser.Parse(element);
+        }
+    }
 
     private static XDocument Load(Stream input, XmlReaderSettings settings, out bool repairedClosingTag)
     {

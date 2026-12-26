@@ -162,3 +162,16 @@ The selected connection and restore mapping determine where to read SQL.
 [ExtendedEventsViewModel](DeadlockAnalyser.ViewModels/ExtendedEvents/ExtendedEventsViewModel.cs) validates the server and event limits and publishes successful imports.
 [RestoreDatabaseViewModel](DeadlockAnalyser.ViewModels/Restore/RestoreDatabaseViewModel.cs) lists target databases and publishes verified mappings. Changing servers clears the previous destination.
 Both use [SqlDialogViewModel](DeadlockAnalyser.ViewModels/Shared/SqlDialogViewModel.cs) to keep one request active, restore editing after a failed read and discard late results after disposal. WPF owns modal completion and leaves Cancel available during reads.
+
+## Asynchronous operation ownership
+
+[AsyncOperation](DeadlockAnalyser.ViewModels/Shared/AsyncOperation.cs) tracks one independent activity
+on the UI dispatcher. Overview uses separate instances for keys and statements. SQL source previews,
+database dialogs, page and record reads, and shell file imports follow the same ownership rules.
+
+- Start a run in a `using` scope and pass its token to the reader. Starting a replacement detaches the earlier run before signalling cancellation.
+- Check `CanPublish` after awaiting. Call `Finish()` before announcing that controls are available if the UI needs an explicit notification.
+- `Cancel()` keeps the current owner so Overview can report partial keys. `Discard()` drops ownership immediately on a selection change, window close or cancelled import.
+- SQL inspection and walkthrough share cached tasks across steps. Their inspection service retains its revision counter and separate cache lifetime so changing steps can reuse pending work.
+
+File import cancellation leaves the displayed batch intact. The file reader checks between files and graphs, and comparison checks during grouping. A synchronous XML load already in progress may finish before the worker exits. The shell checks cancellation again before replacing the batch.

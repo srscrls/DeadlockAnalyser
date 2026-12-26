@@ -58,7 +58,7 @@ public sealed class ExtendedEventsReader(ISqlConnectionFactory connections, IDea
             try
             {
                 using var stream = new MemoryStream(Encoding.UTF8.GetBytes(reader.GetString(1)));
-                foreach (var graph in xmlReader.Read(stream, out _)) input.Add((source, graph));
+                foreach (var graph in xmlReader.Read(stream, out _, token)) input.Add((source, graph));
             }
             catch (Exception ex) when (ex is XmlException or InvalidDataException)
             {
@@ -67,6 +67,6 @@ public sealed class ExtendedEventsReader(ISqlConnectionFactory connections, IDea
         }
         if (count == limit) notes.Add($"Reached the {limit}-event limit. Older events may exist.");
         token.ThrowIfCancellationRequested();
-        return new(ComparisonBatch.Build(input), notes);
+        return new(ComparisonBatch.Build(input, token), notes);
     }
 }

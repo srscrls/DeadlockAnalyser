@@ -6,12 +6,13 @@ namespace DeadlockAnalyser.Core.Comparison;
 
 public record ComparisonBatch(Snapshot[] Graphs, PatternGroup[] Groups, int Imported)
 {
-    public static ComparisonBatch Build(IEnumerable<(string Source, DeadlockGraph Graph)> input)
+    public static ComparisonBatch Build(IEnumerable<(string Source, DeadlockGraph Graph)> input, CancellationToken token = default)
     {
         var unique = new Dictionary<string, Snapshot>();
         int count = 0;
         foreach (var (source, graph) in input)
         {
+            token.ThrowIfCancellationRequested();
             // Keep process IDs, timestamps and SQL for duplicate detection only.
             var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(graph)));
             if (!unique.TryGetValue(key, out var item))
@@ -19,8 +20,13 @@ public record ComparisonBatch(Snapshot[] Graphs, PatternGroup[] Groups, int Impo
             item.Sources.Add(source);
             count++;
         }
+        token.ThrowIfCancellationRequested();
         var graphs = unique.Values.ToArray();
-        var recurring = graphs.SelectMany(g => g.Patterns.Select(p => (Graph: g, Pattern: p)))
+        var recurring = graphs.SelectMany(g =>
+            {
+                token.ThrowIfCancellationRequested();
+                return g.Patterns.Select(p => (Graph: g, Pattern: p));
+            })
             .GroupBy(x => x.Pattern)
             .Where(g => g.Count() > 1)
             .Select(g => new PatternGroup(g.Key.Category, g.Key.Value, g.Select(x => x.Graph).ToArray()))
