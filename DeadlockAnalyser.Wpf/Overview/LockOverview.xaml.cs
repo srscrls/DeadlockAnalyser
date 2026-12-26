@@ -4,12 +4,9 @@ using System.Windows;
 using DeadlockAnalyser.Core.Caching;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.DeadlockWalkthrough;
-using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources.Keys;
-using DeadlockAnalyser.Core.Resources;
-using DeadlockAnalyser.Core.Sources;
 using DeadlockAnalyser.Shared.Dialogs;
 
 namespace DeadlockAnalyser.Overview;
@@ -20,15 +17,17 @@ public partial class LockOverview : UserControl
     private CycleList paths = new([], false);
 
     private readonly IDialogService dialogs;
-    private readonly KeyLookup keys;
-    private readonly ProcedureLookup procedures;
+    private readonly OverviewResolutionViewModel resolution;
+    private IReadOnlyDictionary<int, KeyCandidate> keyValues => resolution.Values;
 
-    public LockOverview(IDialogService dialogs, KeyLookup keys, ProcedureLookup procedures)
+    public LockOverview(IDialogService dialogs, OverviewResolutionViewModel resolution)
     {
         this.dialogs = dialogs;
-        this.keys = keys;
-        this.procedures = procedures;
+        this.resolution = resolution;
         InitializeComponent();
+        resolution.Changed += UpdateControls;
+        resolution.StatementsChanged += UpdateBadges;
+        resolution.KeysChanged += RefreshCards;
         KeyServer.TextChanged += ServerChanged;
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
     }
@@ -56,12 +55,6 @@ public partial class LockOverview : UserControl
     }
 
 
-    private static (string, int, string, string) CardKey(LockEntry entry) =>
-        (entry.Link.Request.ProcessId, entry.Number, entry.Link.Role, entry.Mode);
-
-    private sealed record StatementBadge(string Label, string Preview, string Sql);
-
-    private readonly Dictionary<(string, int, string, string), StatementBadge> operations = [];
     private readonly HashSet<ContentControl> badges = [];
 
     private void BadgeLoaded(object sender, RoutedEventArgs e)
@@ -79,17 +72,8 @@ public partial class LockOverview : UserControl
 
     private void UpdateBadge(ContentControl badge)
     {
-        badge.Content = badge.DataContext is LockEntry e ? operations.GetValueOrDefault(CardKey(e)) : null;
+        badge.Content = badge.DataContext is LockEntry e ? resolution.Badge(e) : null;
         badge.Visibility = badge.Content == null ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    internal void RememberStatement(LockEntry entry, StatementLock? match)
-    {
-        var key = CardKey(entry);
-        if (match == null) operations.Remove(key);
-        else operations[key] = new StatementBadge(match.Operation + (match.Inferred ? " · likely" : ""),
-            System.Text.RegularExpressions.Regex.Replace(match.Sql.Trim(), @"\s+", " "), match.Sql);
-        UpdateBadges();
     }
 
     private void CardLoaded(object sender, System.Windows.RoutedEventArgs e)
@@ -116,49 +100,15 @@ public partial class LockOverview : UserControl
     }
 
     private DeadlockGraph? capture;
-    private CancellationTokenSource? lookup;
-    private readonly Dictionary<int, KeyCandidate> keyValues = [];
-
     internal event Action<IReadOnlyDictionary<int, KeyCandidate>>? KeysChanged;
 
-    internal void RememberRecordKey(int number, KeyCandidate value)
-    {
-        if (capture == null || keyValues.ContainsKey(number)) return;
-        keyValues[number] = value;
-        Cache.RememberKey(capture, KeyServer.Text.Trim(), number, value);
-        RefreshCards();
-        if (lookup != null) return;
-        int total = capture.Resources.Count(r => r.Type == "keylock");
-        ResolveKeys.IsEnabled = keyValues.Count < total;
-        KeyStatus.Text = $"{keyValues.Count} of {total} current key candidates · historical values may differ";
-    }
-
-    private void ResetKeys()
-    {
-        lookup?.Cancel();
-        lookup = null;
-        keyValues.Clear();
-        KeyStatus.ToolTip = null;
-        KeyStatus.Text = "Current keys only · use the original server";
-        ResolveKeys.Content = "Resolve keys";
-        ResolveKeys.IsEnabled = true;
-        KeyServer.IsEnabled = true;
-    }
+    internal void RememberRecordKey(int number, KeyCandidate value) => resolution.RememberRecordKey(number, value);
 
     private void ServerChanged(object sender, TextChangedEventArgs e)
     {
-        StopProcedures();
-        if (keyValues.Count > 0)
-        {
-            ResetKeys();
-            RefreshCards();
-        }
-        else if (KeyStatus != null)
-        {
-            KeyStatus.Text = "Current keys only · use the original server";
-            KeyStatus.ToolTip = null;
-        }
-        UpdateRefreshButton();
+        bool hadKeys = keyValues.Count > 0;
+        resolution.Select(graph, capture, Cache, Server);
+        if (hadKeys || keyValues.Count > 0) RefreshCards();
     }
 
     private void RefreshCards()
@@ -171,11 +121,9 @@ public partial class LockOverview : UserControl
         else DisplayRows(model.Rows, Math.Max(0, Array.FindIndex(model.Rows, r => r.Worker == selected)));
     }
 
-    internal void StopLookups()
-    {
-        ResetKeys();
-        StopProcedures();
-    }
+    internal void StopLookups() => resolution.Stop();
+
+    internal void RefreshStatements() => _ = resolution.InspectAsync();
 
     private OverviewViewModel model = new(null, new([], false));
 
@@ -187,109 +135,50 @@ public partial class LockOverview : UserControl
             RefreshStatements();
     }
 
-    private void UpdateRefreshButton()
+    private void UpdateControls()
     {
-        WalkthroughButton.IsEnabled = model.UseModal && lookup == null && procedureLookup == null;
-        RefreshResources.IsEnabled = capture != null && lookup == null && procedureLookup == null &&
-            !string.IsNullOrWhiteSpace(KeyServer.Text);
+        WalkthroughButton.IsEnabled = model.UseModal && !resolution.Busy;
+        RefreshResources.IsEnabled = resolution.CanRefresh;
+        KeyServer.IsEnabled = !resolution.ReadingKeys;
+        ResolveKeys.Content = resolution.ReadingKeys ? "Cancel" : "Resolve keys";
+        ResolveKeys.IsEnabled = resolution.CanResolve;
+        KeyStatus.Text = resolution.KeyStatus;
+        KeyStatus.ToolTip = resolution.KeyDetails;
+        ProcedureStatus.Text = resolution.ProcedureStatus;
     }
 
-    private void RefreshSelected(object sender, RoutedEventArgs e)
-    {
-        if (capture == null || graph == null || !RefreshResources.IsEnabled) return;
-        var procedures = graph.Processes.SelectMany(p => p.Process.Frames.Where(ProcedureAddress.Named).Select(f => ProcedureAddress.Address(p, f)));
-        Cache.Invalidate(capture, KeyServer.Text.Trim(), procedures);
-        StopLookups();
-        RefreshCards();
-        StartProcedures();
-        if (capture.Resources.Any(r => r.Type == "keylock")) StartKeyLookup(automatic: false);
-    }
+    private async void RefreshSelected(object sender, RoutedEventArgs e) => await resolution.RefreshAsync();
 
-    private void LookupKeys(object sender, RoutedEventArgs e) => StartKeyLookup(automatic: false);
-
-    private async void StartKeyLookup(bool automatic)
+    private async void LookupKeys(object sender, RoutedEventArgs e)
     {
-        if (lookup != null) { lookup.Cancel(); return; }
-        if (capture is not { } source) return;
-        var server = KeyServer.Text.Trim();
-        if (server.Length == 0) { KeyStatus.Text = "Enter the original server."; return; }
-        KeyStatus.ToolTip = null;
-        using var operation = new CancellationTokenSource();
-        lookup = operation;
-        UpdateRefreshButton();
-        KeyServer.IsEnabled = false;
-        ResolveKeys.Content = "Cancel";
-        var cache = Cache;
-        int total = source.Resources.Count(r => r.Type == "keylock");
-        void ApplyKeys()
-        {
-            foreach (var item in cache.Keys(source, server)) keyValues[item.Key] = item.Value;
-            RefreshCards();
-        }
-        try
-        {
-            var failures = await keys.ResolveAsync(source, cache, server, automatic,
-                message => KeyStatus.Text = message, operation.Token);
-            if (lookup != operation) return;
-            ApplyKeys();
-            KeyStatus.Text = $"{keyValues.Count} of {total} current key candidates" +
-                (failures.Count > 0 ? " · hover for skipped resources" : " · historical values may differ");
-            if (failures.Count > 0) KeyStatus.ToolTip = string.Join("\n", failures);
-        }
-        catch (OperationCanceledException)
-        {
-            if (lookup == operation)
-            {
-                ApplyKeys();
-                KeyStatus.Text = "Lookup cancelled.";
-            }
-        }
-        finally
-        {
-            if (lookup == operation)
-            {
-                lookup = null;
-                UpdateRefreshButton();
-                ResolveKeys.Content = "Resolve keys";
-                ResolveKeys.IsEnabled = keyValues.Count < total;
-                KeyServer.IsEnabled = true;
-            }
-        }
+        if (resolution.ReadingKeys) resolution.CancelKeys();
+        else await resolution.ResolveAsync();
     }
 
     public void ShowGraph(GraphDetails? details, CycleList cycles, DeadlockGraph? source, string server, bool autoLoad = false)
     {
-        StopLookups();
         capture = source;
         server = SelectTarget(source, server);
+        KeyServer.TextChanged -= ServerChanged;
         KeyServer.Text = server;
-        bool keys = source?.Resources.Any(r => r.Type == "keylock") == true;
-        bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
-        KeyTools.Visibility = keys || procedures || details?.Resources.Any(r => r.HasPage) == true ? Visibility.Visible : Visibility.Collapsed;
-        ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
+        KeyServer.TextChanged += ServerChanged;
         graph = details;
         paths = cycles;
         model = new(details, cycles);
+        resolution.Select(details, source, Cache, server);
+        bool keys = resolution.HasKeys;
+        bool procedures = details?.Processes.Any(p => p.HasProcedure) == true;
+        KeyTools.Visibility = keys || procedures || details?.Resources.Any(r => r.HasPage) == true ? Visibility.Visible : Visibility.Collapsed;
+        ResolveKeys.Visibility = KeyStatus.Visibility = keys ? Visibility.Visible : Visibility.Collapsed;
         WalkthroughButton.Visibility = model.UseModal ? Visibility.Visible : Visibility.Collapsed;
         StartButton.Visibility = model.UseModal ? Visibility.Collapsed : Visibility.Visible;
-        if (keys && source != null)
-        {
-            var saved = Cache.Keys(source, server.Trim());
-            foreach (var item in saved) keyValues[item.Key] = item.Value;
-            int total = source.Resources.Count(r => r.Type == "keylock");
-            ResolveKeys.IsEnabled = saved.Count < total;
-            if (saved.Count > 0)
-                KeyStatus.Text = $"{saved.Count} of {total} cached key candidates · historical values may differ";
-        }
         KeysChanged?.Invoke(keyValues);
         // Equal cycle labels can preserve the previous selection across graphs or database mappings.
         PathPicker.SelectedIndex = -1;
         PathPicker.ItemsSource = model.Choices;
         PathPicker.IsEnabled = model.Choices.Length > 1;
         PathPicker.SelectedIndex = model.InitialIndex;
-        UpdateRefreshButton();
-        if (details != null) StartProcedures(cachedOnly: !autoLoad);
-        if (autoLoad && keys && ResolveKeys.IsEnabled) StartKeyLookup(automatic: true);
+        _ = resolution.LoadAsync(autoLoad);
     }
 
     public event Action<int>? CycleSelected;

@@ -50,7 +50,9 @@ public sealed class ResolutionCache
         return values;
     }
 
-    public IReadOnlyDictionary<int, KeyCandidate> Keys(DeadlockGraph graph, string server) => Values(graph, server);
+    public IReadOnlyDictionary<int, KeyCandidate> Keys(DeadlockGraph graph, string server) =>
+        keys.TryGetValue(graph, out var servers) && servers.TryGetValue(server, out var values)
+            ? values : System.Collections.ObjectModel.ReadOnlyDictionary<int, KeyCandidate>.Empty;
 
     public void RememberKey(DeadlockGraph graph, string server, int number, KeyCandidate value) =>
         Values(graph, server)[number] = value;

@@ -74,7 +74,7 @@ The separate CycleAnalysis text API includes all matching owner entries. Its exp
 
 ## Trace a SQL statement
 
-[ProcedureLookup](DeadlockAnalyser.ViewModels/Overview/ProcedureLookup.cs) collects missing procedure definitions, reads each distinct address once per lookup with up to three concurrent requests, then inspects each worker. Cached-only mode performs no database reads. Overview owns cancellation when the graph, server or mapping changes.
+[ProcedureLookup](DeadlockAnalyser.ViewModels/Overview/ProcedureLookup.cs) collects missing procedure definitions, reads each distinct address once per lookup with up to three concurrent requests, then inspects each worker. Cached-only mode performs no database reads. [OverviewResolutionViewModel](DeadlockAnalyser.ViewModels/Overview/OverviewResolutionViewModel.cs) coordinates the two independent operations on the UI dispatcher. Changing graph, server or mapping detaches both operations before cancellation. Cancelling only key lookup retains completed keys and leaves statement matching running. The view model publishes key snapshots for other tabs and updates statement badges as a batch. The control handles dialogs, grid selection, arrows and display updates.
 
 [FrameSources](DeadlockAnalyser.ViewModels/Sources/FrameSources.cs) selects explicit frame choices first, followed by cached definitions and captured SQL. [FrameSourceControls](DeadlockAnalyser.Wpf/Sources/FrameSourceControls.cs) opens the source dialog and displays match badges.
 

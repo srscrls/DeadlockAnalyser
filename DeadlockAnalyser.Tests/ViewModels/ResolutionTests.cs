@@ -130,4 +130,98 @@ public class ResolutionTests
         Assert.That(FrameSources.Resolve(cache, details.Processes[0], "localhost")[0], Is.EqualTo(SqlSource.Captured));
         Assert.That(FrameSources.Resolve(cache, details.Processes[1], "localhost")[0], Is.EqualTo(pasted));
     }
+
+    private sealed class DelayedProcedure : ISqlDefinitionReader
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<string> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string> ReadAsync(string server, string database, string schema, string name,
+            CancellationToken token, int? expectedId = null)
+        {
+            Started.TrySetResult();
+            return Result.Task;
+        }
+    }
+
+    [Test]
+    public async Task SwitchingDuringRefreshDiscardsTheLateDefinitionAndPreservesNewKeys()
+    {
+        var source = Example();
+        var next = Example();
+        var cache = new ResolutionCache();
+        var reader = new DelayedProcedure();
+        var model = new OverviewResolutionViewModel(new(new Keys()), new(reader));
+        cache.RememberKey(next, "other", 1, new("Id = 42"));
+        model.Select(new(source), source, cache, "local");
+        var refresh = model.RefreshAsync();
+        await reader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(model.CanRefresh, Is.False);
+        model.Select(new(next), next, cache, "other");
+        reader.Result.SetResult("SELECT 123");
+        await refresh;
+        Assert.That(model.Values.Single().Value.Value, Is.EqualTo("Id = 42"));
+        Assert.That(model.ProcedureStatus, Is.Empty);
+        Assert.That(model.CanRefresh, Is.True);
+        Assert.That(cache.Definition("local", "Original", "dbo", "GetOrders"), Is.Null);
+    }
+
+    [Test]
+    public async Task CancellingKeysKeepsCompletedResultsAndDoesNotCancelProcedureMatching()
+    {
+        var source = Example();
+        var reader = new DelayedProcedure();
+        OverviewResolutionViewModel model = null!;
+        var keys = new Keys(call => { if (call == 2) model.CancelKeys(); });
+        model = new(new(keys), new(reader));
+        model.Select(new(source), source, new(), "local");
+        var work = model.RefreshAsync();
+        await reader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(model.Values.Keys, Is.EquivalentTo(new[] { 1 }));
+        Assert.That(model.ReadingKeys, Is.False);
+        Assert.That(model.Busy, Is.True);
+        Assert.That(model.KeyStatus, Does.Contain("cancelled"));
+        reader.Result.SetResult("CREATE PROCEDURE dbo.GetOrders AS SELECT * FROM dbo.Orders");
+        await work;
+        Assert.That(model.Busy, Is.False);
+        Assert.That(model.ProcedureStatus, Does.Contain("Procedure matches"));
+        await model.ResolveAsync();
+        Assert.That(keys.Calls, Is.EqualTo(3));
+        Assert.That(model.CanResolve, Is.False);
+    }
+
+    [Test]
+    public async Task ChangingServerDuringKeyReadCannotPublishOldKeysOrProgress()
+    {
+        var source = Example();
+        var cache = new ResolutionCache();
+        OverviewResolutionViewModel model = null!;
+        var keys = new Keys(_ => model.Select(new(source), source, cache, "other"));
+        model = new(new(keys), new(new Procedures()));
+        model.Select(new(source), source, cache, "local");
+        int publications = 0;
+        model.KeysChanged += () => publications++;
+        await model.ResolveAsync();
+        Assert.That(publications, Is.Zero);
+        Assert.That(cache.Keys(source, "local"), Is.Empty);
+        Assert.That(model.Values, Is.Empty);
+        Assert.That(model.KeyStatus, Does.Not.Contain("cancelled"));
+        Assert.That(model.Busy, Is.False);
+    }
+
+    [Test]
+    public async Task FailedLookupRestoresControlsAndRetryPublishesANewSnapshot()
+    {
+        var source = Example();
+        var reader = new Keys(call => { if (call == 2) throw new IOException("connection lost"); });
+        var model = new OverviewResolutionViewModel(new(reader), new(new Procedures()));
+        model.Select(new(source), source, new(), "local");
+        await model.ResolveAsync();
+        Assert.That(model.KeyStatus, Does.Contain("connection lost"));
+        Assert.That(model.CanRefresh, Is.True);
+        var before = model.Values;
+        await model.ResolveAsync();
+        Assert.That(before, Has.Count.EqualTo(1));
+        Assert.That(model.Values, Has.Count.EqualTo(2));
+    }
 }

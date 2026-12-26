@@ -36,6 +36,7 @@ public partial class App : Application
         services.AddSingleton<ISqlFileReader, SqlFileReader>();
         services.AddSingleton<IFilePicker, FilePicker>();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddTransient<OverviewResolutionViewModel>();
         services.AddTransient<KeyLookup>();
         services.AddTransient<ProcedureLookup>();
         services.AddTransient<LockOverview>();
