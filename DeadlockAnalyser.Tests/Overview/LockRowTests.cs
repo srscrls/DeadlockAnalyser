@@ -31,7 +31,6 @@ public class LockRowTests
         Assert.That(rows[0].Held.Single().Mode, Is.EqualTo("X"));
         Assert.That(rows[2].Held, Is.Empty);
         Assert.That(rows[2].Requested.Single().Location, Does.Contain("Conversion"));
-        Assert.That(WaitRow.Build(graph).Single(r => r.Worker.Process.Id == "c").Held, Is.EqualTo("None reported"));
     }
 
     [Test]

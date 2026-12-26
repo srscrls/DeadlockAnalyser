@@ -21,15 +21,6 @@ internal static class SqlLockExplanation
         };
     }
 
-    internal static string TooltipExplanation(SqlInspection sql, LockEntry entry)
-    {
-        var reason = Explain(sql, entry);
-        var acquisition = sql.Acquisitions.FirstOrDefault(a => a.Entry == entry);
-        if (acquisition == null) return reason;
-        var statement = sql.Text[acquisition.Start..acquisition.End].Trim();
-        return reason + Environment.NewLine + (statement.Length > 360 ? statement[..360] + "…" : statement);
-    }
-
     internal static string Explain(SqlInspection sql, LockEntry e)
     {
         if (e.Exchange)

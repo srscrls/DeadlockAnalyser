@@ -59,7 +59,5 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
 
     public string? Operation { get; init; }
 
-    public string TooltipExplanation(LockEntry entry) => SqlLockExplanation.TooltipExplanation(this, entry);
-
     public string Explain(LockEntry entry) => SqlLockExplanation.Explain(this, entry);
 }

@@ -15,12 +15,17 @@ public class CycleTests
         new(new DeadlockGraph(["a"], new[] { "a", "b", "c", "d" }
             .Select(id => new Participant(id, "42", null, null, null, [])).ToArray(), resources));
 
+    private static HashSet<RequestDetails> CycleLinks(GraphDetails graph) =>
+        CycleList.Build(graph).Paths.SelectMany(path => path)
+            .SelectMany(step => new[] { step.Waiter, step.Owner })
+            .ToHashSet<RequestDetails>(ReferenceEqualityComparer.Instance);
+
     [Test]
     public void TracesMixedCycleWithoutIncludingBranches()
     {
         var graph = Graph(Wait("a", "b"), Wait("b", "c", "exchangeEvent"),
             Wait("c", "a"), Wait("d", "a"), Wait("a", "missing"));
-        var links = DependencyCycles.Find(graph);
+        var links = CycleLinks(graph);
         Assert.That(links, Has.Count.EqualTo(6));
         Assert.That(graph.Resources.Take(3).SelectMany(r => r.Requests).All(links.Contains), Is.True);
     }
@@ -33,7 +38,7 @@ public class CycleTests
             Owners = [new("b", null, null), new("c", null, null)]
         };
         var graph = Graph(exchange, Wait("b", "a"));
-        var links = DependencyCycles.Find(graph);
+        var links = CycleLinks(graph);
         Assert.That(links, Has.Count.EqualTo(4));
         Assert.That(links.Any(q => q.Request.ProcessId == "c"), Is.False);
     }
@@ -42,7 +47,7 @@ public class CycleTests
     public void ConversionAndOpenChainAreNotCycles()
     {
         var graph = Graph(Wait("a", "a"), Wait("b", "a"), Wait("c", "b"));
-        Assert.That(DependencyCycles.Find(graph), Is.Empty);
+        Assert.That(CycleLinks(graph), Is.Empty);
     }
 
     [Test]
@@ -50,7 +55,7 @@ public class CycleTests
     {
         var graph = Graph(Wait("a", "b"), Wait("b", "a"), Wait("c", "d"),
             Wait("d", "c"), Wait("a", "d"));
-        var links = DependencyCycles.Find(graph);
+        var links = CycleLinks(graph);
         Assert.That(links, Has.Count.EqualTo(8));
         Assert.That(graph.Resources.Last().Requests.Any(links.Contains), Is.False);
     }
@@ -62,7 +67,7 @@ public class CycleTests
             [new("a", "S", null), new("b", "S", null)],
             [new("a", "X", "convert"), new("b", "X", "convert")]);
         var graph = Graph(key);
-        Assert.That(DependencyCycles.Find(graph), Has.Count.EqualTo(4));
+        Assert.That(CycleLinks(graph), Has.Count.EqualTo(4));
         var cycles = CycleList.Build(graph);
         Assert.That(cycles.Paths, Has.Count.EqualTo(1));
         var path = cycles.Paths.Single();
