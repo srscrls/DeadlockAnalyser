@@ -15,6 +15,23 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeadlockAnalyser.ViewModels
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DeadlockAnalyser.IntegrationTests", "DeadlockAnalyser.IntegrationTests\DeadlockAnalyser.IntegrationTests.csproj", "{7915C51E-A767-4962-9422-3431B3A8D9D7}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Examples", "Examples", "{C499519E-24E3-4789-AB27-5E40CD90A520}"
+	ProjectSection(SolutionItems) = preProject
+		examples\FilteredBookmarkLookup.sql = examples\FilteredBookmarkLookup.sql
+		examples\HeapBookmarkLookup.sql = examples\HeapBookmarkLookup.sql
+		examples\JoinedObjectDeadlocks.sql = examples\JoinedObjectDeadlocks.sql
+		examples\KeyDeadlocks.sql = examples\KeyDeadlocks.sql
+		examples\NestedDeadlock.sql = examples\NestedDeadlock.sql
+		examples\NonUniqueBookmarkLookup.sql = examples\NonUniqueBookmarkLookup.sql
+		examples\PageConversionDemo.sql = examples\PageConversionDemo.sql
+		examples\PageConversionDev.sql = examples\PageConversionDev.sql
+		examples\PartitionedBookmarkLookup.sql = examples\PartitionedBookmarkLookup.sql
+		examples\README.md = examples\README.md
+		examples\SplitTriggerDeadlock.sql = examples\SplitTriggerDeadlock.sql
+		examples\TriggerDeadlock.sql = examples\TriggerDeadlock.sql
+		examples\ViewDemoPage.sql = examples\ViewDemoPage.sql
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

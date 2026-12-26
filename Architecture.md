@@ -155,7 +155,7 @@ The selected connection and restore mapping determine where to read SQL.
 
 ## Integration tests
 
-[DeadlockAnalyser.IntegrationTests](DeadlockAnalyser.IntegrationTests/README.md) uses NUnit and the WPF application's service registrations. The default run uses synthetic XML. Local runsettings enable private XML, saved simulations, SQL Server, Extended Events and restored database checks. The WPF assembly grants this test project access to the internal walkthrough constructor.
+[DeadlockAnalyser.IntegrationTests](DeadlockAnalyser.IntegrationTests/README.md) uses NUnit and the WPF application's service registrations. The default run uses synthetic XML and the bundled simulation captures. Local runsettings enable private XML, SQL Server, Extended Events and restored database checks. The WPF assembly grants this test project access to the internal walkthrough constructor.
 
 ## SQL Server dialogs
 

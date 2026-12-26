@@ -37,10 +37,10 @@ public class CaptureTests : IntegrationFixture
     [Test, Category("Simulations")]
     public async Task SavedSimulations()
     {
-        string[] files = ["FilteredCapture.xml", "HeapCapture.xml", "LookupCapture.xml", "LookupShared.xml",
-            "NonUniqueCapture.xml", "PartitionCapture.xml", "joincheck/Function.xml", "joincheck/View.xml",
-            "pagecheck/ISL_PageConversion.xml", "pagecheck/PageConversion.xml", "restorecheck/RestoreCapture.xml",
-            "splitcheck/SplitDeadlock.xml", "triggercheck/TriggerDeadlock.xml"];
+        string[] files = ["FilteredBookmarkLookup.xml", "HeapRidLookup.xml", "BookmarkLookup.xml", "SharedBookmarkLookup.xml",
+            "NonUniqueBookmarkLookup.xml", "PartitionedBookmarkLookup.xml", "JoinedInlineFunction.xml", "JoinedView.xml",
+            "PageConversionDev.xml", "PageConversionTempDb.xml", "RestoredBookmarkLookup.xml",
+            "SplitTriggerDeadlock.xml", "TriggerDeadlock.xml"];
         var graphs = files.Select(path => Read(Simulation(path)).Single()).ToArray();
         foreach (var graph in graphs) Assert.That(CycleList.Build(new(graph)).Paths, Is.Not.Empty);
         await Check(graphs);

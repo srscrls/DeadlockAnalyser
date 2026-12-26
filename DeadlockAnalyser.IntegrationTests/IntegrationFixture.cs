@@ -27,7 +27,7 @@ public abstract class IntegrationFixture
     }
 
     protected static string Example => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "OppositeOrder.xml");
-    protected static string Simulation(string file) => Path.Combine(Setting("SimulationDirectory"), file);
+    protected static string Simulation(string file) => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "Simulations", file);
 
     protected DeadlockGraph[] Read(string path)
     {

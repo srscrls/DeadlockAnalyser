@@ -174,7 +174,7 @@ public class WindowTests : IntegrationFixture
     [Test, Category("LocalDB")]
     public void RestoreDialogListsAndValidatesLocalCopy()
     {
-        var graph = Read(Simulation("restorecheck/RestoreCapture.xml")).Single();
+        var graph = Read(Simulation("RestoredBookmarkLookup.xml")).Single();
         var server = Setting("RestoredServer");
         var target = Setting("RestoredDatabase");
         var window = new RestoreWindow(Get<IDatabaseCatalog>(), Get<IDatabaseMappingValidator>(), graph, "localhost", null);

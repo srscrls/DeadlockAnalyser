@@ -42,12 +42,12 @@ public class DatabaseTests : IntegrationFixture
         }
     }
 
-    [TestCase("FilteredCapture.xml")]
-    [TestCase("HeapCapture.xml")]
-    [TestCase("LookupCapture.xml")]
-    [TestCase("LookupShared.xml")]
-    [TestCase("NonUniqueCapture.xml")]
-    [TestCase("PartitionCapture.xml")]
+    [TestCase("FilteredBookmarkLookup.xml")]
+    [TestCase("HeapRidLookup.xml")]
+    [TestCase("BookmarkLookup.xml")]
+    [TestCase("SharedBookmarkLookup.xml")]
+    [TestCase("NonUniqueBookmarkLookup.xml")]
+    [TestCase("PartitionedBookmarkLookup.xml")]
     [Category("SqlServer")]
     public async Task ReadIndexOrHeapRecords(string file)
     {
@@ -77,7 +77,7 @@ public class DatabaseTests : IntegrationFixture
     [Test, Category("SqlServer")]
     public async Task ReadPageSlots()
     {
-        var graph = Read(Simulation("pagecheck/ISL_PageConversion.xml")).Single();
+        var graph = Read(Simulation("PageConversionDev.xml")).Single();
         var pages = graph.Resources.Where(r => r.Type == "pagelock").ToArray();
         Assert.That(pages, Is.Not.Empty);
         foreach (var page in pages)
@@ -87,10 +87,10 @@ public class DatabaseTests : IntegrationFixture
         }
     }
 
-    [TestCase("joincheck/View.xml", "View")]
-    [TestCase("joincheck/Function.xml", "Inline TVF")]
-    [TestCase("splitcheck/SplitDeadlock.xml", "Trigger")]
-    [TestCase("triggercheck/TriggerDeadlock.xml", "Trigger")]
+    [TestCase("JoinedView.xml", "View")]
+    [TestCase("JoinedInlineFunction.xml", "Inline TVF")]
+    [TestCase("SplitTriggerDeadlock.xml", "Trigger")]
+    [TestCase("TriggerDeadlock.xml", "Trigger")]
     [Category("SqlServer")]
     public async Task ReadModulesAndTraceWaitingStatements(string file, string kind)
     {
@@ -101,7 +101,7 @@ public class DatabaseTests : IntegrationFixture
             if (kind == "Trigger")
             {
                 Assert.That(result.Stack.Sources[0].IsTrigger, Is.True);
-                if (file.StartsWith("splitcheck", StringComparison.Ordinal))
+                if (file == "SplitTriggerDeadlock.xml")
                     Assert.That(result.Stack.Matches.Values.Any(m => m.FrameIndex > 0), Is.True);
             }
             else
@@ -129,7 +129,7 @@ public class DatabaseTests : IntegrationFixture
     [Test, Category("LocalDB")]
     public async Task RestoredDatabaseResolvesKeysRecordsAndDefinitionsInIsolation()
     {
-        var graph = Read(Simulation("restorecheck/RestoreCapture.xml")).Single();
+        var graph = Read(Simulation("RestoredBookmarkLookup.xml")).Single();
         var server = Setting("RestoredServer");
         var database = Setting("RestoredDatabase");
         var mapping = await Get<IDatabaseMappingValidator>().ValidateAsync(server, database,
