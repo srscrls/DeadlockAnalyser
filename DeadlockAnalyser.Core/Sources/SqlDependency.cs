@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
@@ -8,8 +9,9 @@ namespace DeadlockAnalyser.Core.Sources;
 public sealed record SqlDependency(string Database, string Schema, string Name, bool Function)
 {
     public string Kind => Function ? "Inline TVF" : "View";
-    public string FullName => $"{Schema}.{Name}";
-    public string Key => $"{Database}.{FullName}";
+    private SqlObjectName Identity => new(Database, Schema, Name);
+    public string FullName => Identity.SchemaQualified;
+    public string Key => Identity.Qualified;
 
     private sealed class References : TSqlFragmentVisitor
     {
@@ -71,10 +73,11 @@ public sealed record SqlDependency(string Database, string Schema, string Name, 
                     !database.Equals(id.DatabaseIdentifier.Value, StringComparison.OrdinalIgnoreCase))) continue;
                 var obj = new SqlDependency(database, id.SchemaIdentifier.Value, id.BaseIdentifier.Value, function);
                 var first = root ?? id;
+                bool MatchesResource(LockEntry entry) =>
+                    SqlObjectNameMatcher.SameDependency(obj.Identity, entry.Resource.Resource.ObjectName);
                 if (root != null && !function)
                 {
-                    foreach (var entry in targets.Where(e => obj.Key.Equals(
-                        e.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""), StringComparison.OrdinalIgnoreCase)))
+                    foreach (var entry in targets.Where(MatchesResource))
                     {
                         ResourceHit Hit(SchemaObjectName n) => new(entry, n.StartOffset, n.FragmentLength, true);
                         var steps = chain.Append((Sql: sql, Id: id)).Select(s => s.Sql with
@@ -84,8 +87,7 @@ public sealed record SqlDependency(string Database, string Schema, string Name, 
                         if (!paths.TryAdd(entry, (Hit(first), steps.ToArray()))) ambiguous.Add(entry);
                     }
                 }
-                if (ancestors.Contains(obj.Key) || targets.Any(e => obj.Key.Equals(
-                    e.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""), StringComparison.OrdinalIgnoreCase))) continue;
+                if (ancestors.Contains(obj.Key) || targets.Any(MatchesResource)) continue;
                 definitions.TryGetValue(obj.Key, out var source);
                 if (source?.Type == SqlSourceType.Table) continue;
                 stack.DependencyOptions.TryAdd(obj, (chain.Count + (root == null ? 1 : 2), source));

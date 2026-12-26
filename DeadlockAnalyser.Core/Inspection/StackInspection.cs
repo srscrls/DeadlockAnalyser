@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Sources;
@@ -70,10 +71,10 @@ public sealed class StackInspection
 
     public string SqlPath(LockEntry entry, string frameName)
     {
-        var parts = new List<string> { frameName.Split('.').Last() };
+        var parts = new List<string> { SqlObjectName.ObjectLabel(frameName) };
         if (Dependencies.TryGetValue(entry, out var steps))
             parts.AddRange(steps.Select(s => s.DependencyName ?? s.Status));
-        var table = entry.Resource.Table ?? entry.Resource.Resource.ObjectName?.Split('.').Last();
+        var table = entry.Resource.Table ?? SqlObjectNameParser.Parse(entry.Resource.Resource.ObjectName)?.Name;
         if (!string.IsNullOrWhiteSpace(table)) parts.Add(table);
         return string.Join(" → ", parts);
     }

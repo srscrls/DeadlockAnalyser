@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources.Keys;
@@ -53,7 +54,7 @@ public sealed record PatternReport(string Title, string Confidence, string Summa
             var index = access.Resource.Resource.IndexName;
             title = pattern == DeadlockPattern.HeapLookup ? "Heap RID lookup deadlock" : "Bookmark lookup deadlock";
             confidence = "Likely · verify plan";
-            summary = $"{reader.DisplayProcedure.Split('.').Last()} held a shared lock on {index} while waiting for {read.Resource.Resource.IndexName ?? "a heap row"}. The writer needed the reader’s key.";
+            summary = $"{SqlObjectName.ObjectLabel(reader.DisplayProcedure)} held a shared lock on {index} while waiting for {read.Resource.Resource.IndexName ?? "a heap row"}. The writer needed the reader’s key.";
             evidenceTitle = $"{index} → {read.Resource.Resource.IndexName ?? "RID"}";
             evidence = sql == null ? "Check for a lookup in the reader’s plan. The XML alone cannot establish index coverage."
                 : "Current index metadata shows missing SELECT columns. Confirm the lookup in the captured plan.";
@@ -108,7 +109,7 @@ public sealed record PatternReport(string Title, string Confidence, string Summa
         {
             var wait = path[i];
             var worker = wait.Waiter.Participant!;
-            rows.Add(new(LockRow.Identity(worker), worker.DisplayProcedure.Split('.').Last(),
+            rows.Add(new(LockRow.Identity(worker), SqlObjectName.ObjectLabel(worker.DisplayProcedure),
                 Describe(path[(i + path.Length - 1) % path.Length], true), Describe(wait, false)));
         }
         return [.. rows];

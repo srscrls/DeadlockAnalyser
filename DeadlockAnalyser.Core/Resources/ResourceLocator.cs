@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Models;
 
 namespace DeadlockAnalyser.Core.Resources;
@@ -9,8 +10,8 @@ public sealed record ResourceLocator(Resource Resource, string? Database, int? D
     {
         string? Attr(string name) => r.Attributes.GetValueOrDefault(name);
         int? Number(string name) => int.TryParse(Attr(name), out var n) ? n : null;
-        var parts = r.ObjectName?.Split('.').Reverse().Select(p => p.Trim('[', ']')).ToArray() ?? [];
-        var database = parts.ElementAtOrDefault(2);
+        var id = SqlObjectNameParser.Parse(r.ObjectName);
+        var database = id?.Database;
         var dbid = Number("dbid");
         if (string.IsNullOrEmpty(database) || Guid.TryParse(database, out _))
         {
@@ -23,7 +24,7 @@ public sealed record ResourceLocator(Resource Resource, string? Database, int? D
         string? hobt = Attr("hobtid");
         if (r.Type is "keylock" or "pagelock" or "ridlock" or "hobtlock") hobt ??= Attr("associatedObjectId");
         return new(r, database, dbid, obj, long.TryParse(hobt, out var h) && h > 0 ? h : null,
-            Number("fileid"), Number("pageid"), parts.ElementAtOrDefault(1), parts.FirstOrDefault());
+            Number("fileid"), Number("pageid"), id?.Schema, id?.Name);
     }
 
     public string? CheckTarget(string database, int id)

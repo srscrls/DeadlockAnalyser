@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.ViewModels.Inspection;
@@ -24,7 +25,7 @@ public sealed record WalkthroughStatementViewModel(StatementView View, bool Exce
         var origin = pane.Inspection.Sources[index];
         var fullName = dependency?.Status ?? FrameSources.Name(pane.Row.Worker, index);
         var name = dependency != null ? "Likely via " + dependency.Status.Split(" · ").Last()
-            : string.Join(".", fullName.Split('.').TakeLast(2));
+            : SqlObjectName.ShortLabel(fullName);
         return new(view, true, entry.Pending,
             dependency?.ObjectKind.ToUpperInvariant() ?? $"FRAME {index + 1}   {source.ObjectKind.ToUpperInvariant()}",
             name, dependency != null ? entry.Reference + " · " + entry.Mode : entry.Pending ? "Waiting" : "Likely acquisition",

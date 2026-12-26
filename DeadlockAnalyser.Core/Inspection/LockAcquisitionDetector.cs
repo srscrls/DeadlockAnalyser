@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Overview;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
@@ -33,7 +34,7 @@ internal static class LockAcquisitionDetector
         // An index name is scoped to its table. A self-join or a conflicting hint
         // does not identify a unique access path for this held key.
         var references = tables.Named.Where(t =>
-            SqlResourceMatcher.Matches(t.SchemaObject.Identifiers.Select(i => i.Value), source.ObjectName!)).ToArray();
+            SqlObjectNameMatcher.Matches(t.SchemaObject.Identifiers.Select(i => i.Value), source.ObjectName!)).ToArray();
         if (references.Length != 1) return false;
         var hints = references[0].TableHints.OfType<IndexTableHint>().ToArray();
         return hints.Length == 0 || hints.SelectMany(h => h.IndexValues).Any(i =>
@@ -75,10 +76,10 @@ internal static class LockAcquisitionDetector
         {
             var resource = entry.Resource.Resource;
             if (resource.Type != "keylock" || resource.ObjectName is not { } name ||
-                !tables.Tables.Any(t => SqlResourceMatcher.Matches(t.Identifiers.Select(id => id.Value), name))) continue;
+                !tables.Tables.Any(t => SqlObjectNameMatcher.Matches(t.Identifiers.Select(id => id.Value), name))) continue;
             bool matches = locks.Any(w => w.Link.Role == "Waiter" &&
                 w.Link.Request.ProcessId == entry.Link.Request.ProcessId && w.Number != entry.Number &&
-                w.Resource.Resource.Type is "keylock" or "ridlock" && w.Resource.Resource.ObjectName == name &&
+                w.Resource.Resource.Type is "keylock" or "ridlock" && SqlObjectNameMatcher.SameObject(w.Resource.Resource.ObjectName, name) &&
                 (w.Mode == entry.Mode && w.Resource.Resource.IndexName == resource.IndexName &&
                  w.Resource.Resource.Attributes.GetValueOrDefault("hobtid") == resource.Attributes.GetValueOrDefault("hobtid") ||
                  statement is SelectStatement && ReadsAnotherIndex(tables, entry, w)));
@@ -115,10 +116,10 @@ internal static class LockAcquisitionDetector
                 bool plausible = entry.Mode switch
                 {
                     "X" or "IX" or "U" or "SIX" => target is NamedTableReference table &&
-                        SqlResourceMatcher.Matches(table.SchemaObject.Identifiers.Select(i => i.Value), name),
+                        SqlObjectNameMatcher.Matches(table.SchemaObject.Identifiers.Select(i => i.Value), name),
                     "S" or "IS" => statement is SelectStatement && visitor.Tables.Any(t =>
                         t.StartOffset >= statement.StartOffset && t.StartOffset < end &&
-                        SqlResourceMatcher.Matches(t.Identifiers.Select(i => i.Value), name)),
+                        SqlObjectNameMatcher.Matches(t.Identifiers.Select(i => i.Value), name)),
                     _ => false
                 };
                 if (!plausible) continue;

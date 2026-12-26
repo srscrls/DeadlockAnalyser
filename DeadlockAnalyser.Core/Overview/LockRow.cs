@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Resources.Keys;
@@ -9,11 +10,7 @@ public sealed record LockRow(ProcessDetails Worker, LockEntry[] Held, LockEntry[
     public bool ShowVictim { get; init; } = Worker.IsVictim;
     public static string Identity(ProcessDetails p) => $"SPID {p.Process.Spid ?? "?"}" +
         (p.Process.Ecid is null or "0" ? "" : $" / ECID {p.Process.Ecid}");
-    public static string ShortName(string name)
-    {
-        int dot = name.IndexOf('.');
-        return dot == 36 && Guid.TryParse(name[..dot], out _) ? name[(dot + 1)..] : name;
-    }
+    public static string ShortName(string name) => SqlObjectName.WithoutDatabaseGuid(name);
     public string DisplayProcedure => Worker.DisplayProcedure;
     public string Session => Identity(Worker);
     public string Procedure => Worker.Procedure;

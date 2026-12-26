@@ -107,11 +107,11 @@ public class SqlSourceViewModelTests
     }
 
     [Test]
-    public void DottedNamesCanShareALabelWithoutSharingIdentity()
+    public void DottedNamesHaveDistinctLabelsAndIdentities()
     {
         var first = new SqlObjectAddress("server", "Db", "dbo", "a.b");
         var second = new SqlObjectAddress("server", "Db", "dbo.a", "b");
-        Assert.That(first.DisplayName, Is.EqualTo(second.DisplayName));
+        Assert.That(first.DisplayName, Is.Not.EqualTo(second.DisplayName));
         Assert.That(first, Is.Not.EqualTo(second));
     }
 }

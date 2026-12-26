@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
 
@@ -24,12 +25,12 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     internal bool Invokes(SqlInspection child, string? callee)
     {
         if (callee == null || !child.CanTraceCaller) return false;
-        if (CalledProcedure != null) return SqlResourceMatcher.Matches(CalledProcedure, callee);
+        if (CalledProcedure != null) return SqlObjectNameMatcher.Matches(CalledProcedure, callee);
         // Trigger calls have no EXEC. Verify the actual trigger, firing table and DML event.
-        return child.TriggerName != null && SqlResourceMatcher.Matches(child.TriggerName, callee) &&
+        return child.TriggerName != null && SqlObjectNameMatcher.Matches(child.TriggerName, callee) &&
             child.TriggerTable != null && WriteTarget != null &&
-            WriteTarget.Reverse().Zip(child.TriggerTable.Reverse()).All(p =>
-                string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase)) &&
+            SqlObjectNameMatcher.Matches(SqlObjectNameParser.FromParts(WriteTarget),
+                SqlObjectNameParser.FromParts(child.TriggerTable)) &&
             Operation != null && child.TriggerEvents.Contains(Operation);
     }
 

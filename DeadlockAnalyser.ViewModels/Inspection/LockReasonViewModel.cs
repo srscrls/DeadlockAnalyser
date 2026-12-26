@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.ViewModels.Sources;
@@ -29,7 +30,7 @@ public sealed class LockReasonViewModel
             Summary = $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}{(match.Inferred ? " · Likely" : "")}";
         }
         if (entry.Resource.Resource is { Type: "keylock", IndexName: { } index, ObjectName: { } name } &&
-            locks.Any(other => other.Resource.Resource.ObjectName == name &&
+            locks.Any(other => SqlObjectNameMatcher.SameObject(other.Resource.Resource.ObjectName, name) &&
                 other.Resource.Resource.IndexName is { } otherIndex && otherIndex != index))
             Summary += $"\n{entry.Resource.Table} · {index}";
     }

@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Resources.Keys;
 
@@ -19,7 +20,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
     public bool HasPage => Resource.HasPage;
     private string PageAddress => $"{Item.Attributes["fileid"]}:{Item.Attributes["pageid"]}";
     private string ObjectLabel => Item.ObjectName is { Length: > 0 } name
-        ? string.Join(".", name.Split('.').TakeLast(2))
+        ? SqlObjectName.ShortLabel(name)
         : Name;
     private string KeyLabel => !string.IsNullOrWhiteSpace(KeyValue) ? KeyValue :
         !string.IsNullOrWhiteSpace(Item.Id) ? Item.Id : ObjectLabel;

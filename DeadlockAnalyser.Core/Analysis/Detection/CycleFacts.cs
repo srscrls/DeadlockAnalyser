@@ -1,3 +1,4 @@
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
@@ -33,7 +34,7 @@ internal sealed class CycleFacts
         Access = path.FirstOrDefault(s => s.Owner.Request.Mode is "S" or "RangeS-S" &&
             s.Waiter.Request.Mode is "X" or "U" && s.Resource.Resource.Type == "keylock");
         SameTable = Resources[0].Resource.ObjectName is { Length: > 0 } name &&
-            Resources.All(r => r.Resource.ObjectName == name);
+            Resources.All(r => SqlObjectNameMatcher.SameObject(r.Resource.ObjectName, name));
         TwoKeys = path.Length == 2 && Resources.Length == 2 && SameTable &&
             Resources.All(r => r.KeyHash != null) && Resources[0].KeyHash != Resources[1].KeyHash &&
             Resources[0].Resource.IndexName != null && Resources[0].Resource.IndexName == Resources[1].Resource.IndexName;

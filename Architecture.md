@@ -134,3 +134,21 @@ assembles each result from the following components.
 - `SqlLockExplanation` formats statement evidence and shares operation descriptions with `LockExplanation`.
 
 The result retains source line mapping. `StackInspection` combines results across frames.
+
+## SQL Server object names
+
+Use [SqlObjectNameParser](DeadlockAnalyser.Core/Sql/SqlObjectNameParser.cs) for multipart names in
+deadlock XML. Feed decoded ScriptDom identifiers directly to `FromParts`. A period inside brackets
+or double quotes belongs to the identifier. Unquoted periods separate parts, so missing delimiters
+in a capture can leave the original name ambiguous. Malformed delimited names are skipped for lookup.
+
+[SqlObjectName](DeadlockAnalyser.Core/Sql/SqlObjectName.cs) keeps server, database, schema and
+object separate. `Qualified` formats dependency keys consistently for manual and SQL Server sources.
+These labels are for display and lookup only. Database commands still use individual parameters.
+The selected connection and restore mapping determine where to read SQL.
+
+[SqlObjectNameMatcher](DeadlockAnalyser.Core/Sql/SqlObjectNameMatcher.cs) uses three rules.
+
+- SQL references may omit qualifiers. Compare supplied parts case-insensitively.
+- Dependencies require matching qualification, ignoring case.
+- Captured resources retain ordinal comparisons after decoding delimiters.
