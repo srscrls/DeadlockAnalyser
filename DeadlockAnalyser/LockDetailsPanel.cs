@@ -74,7 +74,8 @@ internal sealed class LockDetailsPanel : StackPanel
             Field("Table", resource.Table == null ? item.ObjectName :
                 string.Join(".", new[] { resource.Schema, resource.Table }.OfType<string>()));
             Field("Index", item.IndexName);
-            if (entry.HasPage) Field("Page", $"{item.Attributes["fileid"]}:{item.Attributes["pageid"]}");
+            if (resource.Rid != null) Field("RID", resource.Rid);
+            else if (entry.HasPage) Field("Page", $"{item.Attributes["fileid"]}:{item.Attributes["pageid"]}");
             if (entry.KeyValue != null) Field("Current key", entry.KeyValue);
             else Field("Key hash", resource.KeyHash);
             if (int.TryParse(entry.Link.Participant?.Process.Attributes.GetValueOrDefault("trancount"), out int count) && count > 0)

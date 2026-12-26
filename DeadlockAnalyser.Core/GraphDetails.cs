@@ -22,6 +22,7 @@ public sealed class GraphDetails
                 .Concat(resource.Waiters.Select(w => Link(w, false))).ToArray())
             {
                 Number = index + 1,
+                Rid = HeapRid.Address(graph, target),
                 KeyHash = resource.Type == "keylock" ? KeyLock.Hash(graph, target) : null,
                 Table = resource.IsExchange ? null : target.Table,
                 Schema = resource.IsExchange ? null : target.Schema,

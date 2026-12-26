@@ -22,7 +22,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
     private string InspectionResource => Item.Type switch
     {
         "pagelock" => $"Page Lock ({(HasPage ? PageAddress : ObjectLabel)})",
-        "ridlock" => $"RID Lock ({(HasPage ? PageAddress : ObjectLabel)})",
+        "ridlock" => $"RID Lock ({Resource.Rid ?? (HasPage ? PageAddress : ObjectLabel)})",
         "keylock" => $"Key Lock ({KeyLabel})",
         "objectlock" => $"Table Lock ({ObjectLabel})",
         "exchangeEvent" => Name,
@@ -37,6 +37,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
             if (Exchange) return $"{Item.WaitType} · {Link.Activity}";
             string kind = Item.Type switch
             {
+                "ridlock" when Resource.Rid != null => $"RID {Resource.Rid}",
                 "pagelock" or "ridlock" when HasPage => $"Page {PageAddress}",
                 "keylock" => string.IsNullOrWhiteSpace(Item.Id) ? "Key" : $"Key · {Item.Id}",
                 "objectlock" => "Object",

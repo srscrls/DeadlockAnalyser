@@ -20,7 +20,11 @@ public partial class LockOverview : UserControl
     {
         if (capture == null || sender is not Button { DataContext: LockEntry { HasPage: true } entry }) return;
         var target = ResourceLocator.From(capture, entry.Resource.Resource);
-        new PageWindow(KeyServer.Text.Trim(), target) { Owner = Window.GetWindow(this) }.ShowDialog();
+        Window dialog = entry.Resource.Rid == null
+            ? new PageWindow(KeyServer.Text.Trim(), target)
+            : new RecordWindow(KeyServer.Text.Trim(), capture, entry);
+        dialog.Owner = Window.GetWindow(this);
+        dialog.ShowDialog();
     }
 
     private void OpenRecord(object sender, RoutedEventArgs e)

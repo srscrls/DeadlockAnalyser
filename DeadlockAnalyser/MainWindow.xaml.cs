@@ -64,13 +64,13 @@ public partial class MainWindow : Window
             sender is not Button { DataContext: ResourceGridRow { Item: { CanOpen: true } item } row }) return;
         Locks.SelectedItem = row;
         var server = Overview.KeyServer.Text.Trim();
-        Window dialog = item.HasPage
+        Window dialog = item.HasPage && item.Rid == null
             ? new PageWindow(server, ResourceLocator.From(source.Graph, item.Resource))
             : new RecordWindow(server, source.Graph, item.Resource, item.Number,
                 Overview.Cache.Keys(source.Graph, server).GetValueOrDefault(item.Number));
         dialog.Owner = this;
         dialog.ShowDialog();
-        if (dialog is RecordWindow { ResolvedKey: { } key } && ReferenceEquals(Summary.SelectedItem, source)
+        if (item.Rid == null && dialog is RecordWindow { ResolvedKey: { } key } && ReferenceEquals(Summary.SelectedItem, source)
             && Overview.KeyServer.Text.Trim() == server)
             Overview.RememberRecordKey(item.Number, key);
     }

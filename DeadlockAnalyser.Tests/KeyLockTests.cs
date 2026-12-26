@@ -76,4 +76,42 @@ public class KeyLockTests
         Assert.That(rows[1].Held.Single().KeyValue, Is.EqualTo(rows[0].Requested.Single().KeyValue));
         Assert.That(LockRow.Build(graph).SelectMany(r => r.Held.Concat(r.Requested)).All(e => e.KeyValue == null), Is.True);
     }
+    private static ResourceDetails Heap(params string[] waits)
+    {
+        var workers = waits.Select((wait, i) => Worker($"w{i}", wait)).ToArray();
+        var rid = new Resource("ridlock", "r", "Test.dbo.T", null, [],
+            workers.Select(w => new LockRequest(w.Id, "S", "wait")).ToArray())
+        {
+            Attributes = new Dictionary<string, string>
+            {
+                ["dbid"] = "5", ["fileid"] = "1", ["pageid"] = "42", ["associatedObjectId"] = "123"
+            }
+        };
+        return new GraphDetails(new DeadlockGraph([], workers, [rid])).Resources.Single();
+    }
+
+    [TestCase("RID: 5:1:42:0", "1:42:0")]
+    [TestCase("RID: 5:1:42:7", "1:42:7")]
+    [TestCase("RID: 6:1:42:7", null)]
+    [TestCase("RID: 5:2:42:7", null)]
+    [TestCase("RID: 5:1:43:7", null)]
+    [TestCase("RID: 5:1:42", null)]
+    [TestCase("RID: 5:1:42:-1", null)]
+    [TestCase("RID: 5:1:42:65536", null)]
+    [TestCase("PAGE: 5:1:42", null)]
+    public void HeapSlotRequiresMatchingPhysicalAddress(string wait, string? expected)
+    {
+        var item = Heap(wait);
+        Assert.That(item.Rid, Is.EqualTo(expected));
+        Assert.That(item.HasPage, Is.True);
+        if (expected != null) Assert.That(item.Label, Does.EndWith($"RID {expected}"));
+    }
+
+    [Test]
+    public void ConflictingHeapSlotsFallBackToPage()
+    {
+        var item = Heap("RID: 5:1:42:1", "RID: 5:1:42:2");
+        Assert.That(item.Rid, Is.Null);
+        Assert.That(item.CanOpen, Is.True);
+    }
 }

@@ -3,6 +3,7 @@ namespace DeadlockAnalyser.Core;
 public record ResourceDetails(Resource Resource, RequestDetails[] Requests)
 {
     public int Number { get; init; }
+    public string? Rid { get; init; }
     public string? KeyHash { get; init; }
     public string? Table { get; init; }
     public string? Schema { get; init; }
@@ -22,6 +23,7 @@ public record ResourceDetails(Resource Resource, RequestDetails[] Requests)
     {
         "keylock" => "Key lock",
         "pagelock" when HasPage => $"Page {Resource.Attributes["fileid"]}:{Resource.Attributes["pageid"]}",
+        "ridlock" when Rid != null => $"RID {Rid}",
         "ridlock" when HasPage => $"RID {Resource.Attributes["fileid"]}:{Resource.Attributes["pageid"]}",
         _ => Resource.Type
     });

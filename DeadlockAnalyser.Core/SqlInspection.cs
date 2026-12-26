@@ -231,14 +231,14 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
 
     public IReadOnlyList<LockAcquisition> Acquisitions { get; init; } = [];
 
-    // A lookup may retain a shared key on the access index while reading the clustered key.
+    // A lookup may retain a shared key on the access index while reading the clustered key or heap RID.
     private static bool ReadsAnotherIndex(TableReferences tables, LockEntry held, LockEntry wait)
     {
         var source = held.Resource.Resource;
         var target = wait.Resource.Resource;
         if (source.Attributes.GetValueOrDefault("dbid") != target.Attributes.GetValueOrDefault("dbid")) return false;
         if (held.Mode is not ("S" or "RangeS-S") || wait.Mode != "S" ||
-            string.IsNullOrWhiteSpace(source.IndexName) || string.IsNullOrWhiteSpace(target.IndexName) ||
+            string.IsNullOrWhiteSpace(source.IndexName) || (target.Type != "ridlock" && string.IsNullOrWhiteSpace(target.IndexName)) ||
             string.Equals(source.IndexName, target.IndexName, StringComparison.OrdinalIgnoreCase)) return false;
         // An index name is scoped to its table. A self-join or a conflicting hint
         // does not identify a unique access path for this held key.
@@ -288,7 +288,7 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
                 !tables.Tables.Any(t => Matches(t.Identifiers.Select(id => id.Value), name))) continue;
             bool matches = locks.Any(w => w.Link.Role == "Waiter" &&
                 w.Link.Request.ProcessId == entry.Link.Request.ProcessId && w.Number != entry.Number &&
-                w.Resource.Resource.Type == "keylock" && w.Resource.Resource.ObjectName == name &&
+                w.Resource.Resource.Type is "keylock" or "ridlock" && w.Resource.Resource.ObjectName == name &&
                 (w.Mode == entry.Mode && w.Resource.Resource.IndexName == resource.IndexName &&
                  w.Resource.Resource.Attributes.GetValueOrDefault("hobtid") == resource.Attributes.GetValueOrDefault("hobtid") ||
                  statement is SelectStatement && ReadsAnotherIndex(tables, entry, w)));

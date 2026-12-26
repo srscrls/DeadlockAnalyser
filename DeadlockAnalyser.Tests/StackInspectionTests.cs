@@ -144,6 +144,19 @@ public class StackInspectionTests
         };
     }
 
+    [Test]
+    public void HeapLookupReadsIndexAndRowWithOneSelect()
+    {
+        var held = Indexed("Owner", "S", "IX_Code");
+        var wait = Indexed("Waiter", "S", "PK_Stamp");
+        var heap = wait.Resource.Resource with { Type = "ridlock", IndexName = null };
+        wait = wait with { Resource = wait.Resource with { Resource = heap } };
+        var stack = new StackInspection([new("dbo.P", "9", "SELECT Amount FROM dbo.Stamp WHERE Code=1")],
+            [null], [held, wait]);
+        Assert.That(stack.Matches[held].Inferred, Is.True);
+        Assert.That(stack.Matches[held].Sql, Is.EqualTo(stack.Matches[wait].Sql));
+    }
+
     [TestCase("S", " WITH (INDEX(IX_Code), REPEATABLEREAD)", "")]
     [TestCase("RangeS-S", " WITH (INDEX([IX_Code]), HOLDLOCK)", " OPTION (MAXDOP 1")]
     [TestCase("S", "", "")]

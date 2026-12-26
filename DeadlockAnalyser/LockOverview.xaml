@@ -68,7 +68,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <Button Click="OpenPage" Cursor="Hand" HorizontalAlignment="Left"
-                                ToolTip="Inspect current page records and header with DBCC PAGE"
+                                ToolTip="Inspect the current heap record or page records"
                                 AutomationProperties.Name="{Binding Location}">
                             <Button.Style>
                                 <Style TargetType="Button">

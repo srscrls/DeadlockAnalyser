@@ -33,7 +33,9 @@ public partial class RecordWindow : Window
                 {
                     ResolvedKey = result.Key;
                     Identity.Text = $"{server} · {result.Key}";
-                    Status.Text = $"{result.Columns.Count} columns · Current SQL Server values may differ from the deadlock snapshot.";
+                    Status.Text = resource.Type == "ridlock"
+                        ? $"{result.Columns.Count} columns · Current heap row. The original row may have moved or the slot may have been reused."
+                        : $"{result.Columns.Count} columns · Current SQL Server values may differ from the deadlock snapshot.";
                     Fields.ItemsSource = result.Columns;
                 }
             }
