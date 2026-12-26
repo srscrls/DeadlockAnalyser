@@ -1,4 +1,5 @@
 using DeadlockAnalyser.ViewModels.Sources;
+using DeadlockAnalyser.ViewModels.Inspection;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -103,8 +104,7 @@ public partial class WalkthroughPane : UserControl
         if (stack.Matches.TryGetValue(entry, out var match))
         {
             var source = stack.Sources[match.FrameIndex];
-            int line = source.Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
-                (source.FirstLine + source.Text.AsSpan(0, source.Start).Count('\n'));
+            var line = source.StatementLine(entry)?.ToString() ?? "?";
             detail += $"   ·   {(match.Inferred ? "Likely " : "")}{match.Operation} · line {line}";
         }
         else if (!entry.Exchange) detail += "   ·   No matching SQL statement";
@@ -129,22 +129,6 @@ public partial class WalkthroughPane : UserControl
     }
 
     private void ToggleBoth(object sender, RoutedEventArgs e) => Render();
-
-    // Preserve procedure line numbers and only highlight references inside the excerpt.
-    private static SqlInspection StatementOnly(SqlInspection sql, int start, int end)
-    {
-        return sql with
-        {
-            Text = sql.Text[start..end],
-            FirstLine = sql.FirstLine + sql.Text.AsSpan(0, start).Count('\n'),
-            Start = sql.Start < 0 ? -1 : 0,
-            End = sql.End < 0 ? -1 : end - start,
-            Hits = sql.Hits.Where(h => h.Offset >= start && h.Offset + h.Length <= end)
-                .Select(h => h with { Offset = h.Offset - start }).ToArray(),
-            Acquisitions = sql.Acquisitions.Select(a => a with { Start = a.Start - start, End = a.End - start }).ToArray(),
-            Scopes = []
-        };
-    }
 
     private void Render()
     {
@@ -261,36 +245,16 @@ public partial class WalkthroughPane : UserControl
     }
 
     private DockPanel DependencyEditor(SqlInspection dependency, LockEntry entry) =>
-        RenderEditor(StatementOnly(dependency, dependency.Start, dependency.End), [entry],
-            dependency.Hits[0].Offset - dependency.Start, true);
+        RenderEditor(StatementView.ForDependency(dependency, entry), true);
 
-    private DockPanel Editor(int index, bool excerpt)
+    private DockPanel Editor(int index, bool excerpt) =>
+        RenderEditor(StatementView.ForFrame(stack, index, owner, wait, excerpt), excerpt);
+
+    private DockPanel RenderEditor(StatementView view, bool excerpt)
     {
-        var source = stack.Sources[index];
-
-        bool Mapped(LockEntry? entry) => entry != null && stack.Matches.TryGetValue(entry, out var m) && m.FrameIndex == index;
-        var acquisitions = source.Acquisitions.Where(a => a.Entry == owner).ToArray();
-        var requests = new[] { owner, wait }.OfType<LockEntry>().Where(e => e.Pending && Mapped(e)).ToArray();
+        var (sql, requests, focus) = view;
         bool requested = requests.Length > 0;
-        var sql = source with
-        {
-            Acquisitions = acquisitions,
-            Hits = source.Hits.Where(h => h.Entry == owner || h.Entry == wait).ToArray(),
-            Start = requested ? source.Start : -1, End = requested ? source.End : -1
-        };
-        int focus = requested ? sql.Start : acquisitions.FirstOrDefault()?.Start ?? -1;
-        if (excerpt && focus >= 0)
-        {
-            sql = StatementOnly(sql, focus, requested ? sql.End : acquisitions[0].End);
-            focus = 0;
-        }
-        return RenderEditor(sql, requests, focus, excerpt);
-    }
-
-    private DockPanel RenderEditor(SqlInspection sql, LockEntry[] requests, int focus, bool excerpt)
-    {
-        bool requested = requests.Length > 0;
-        int line = focus < 0 ? -1 : sql.Text.AsSpan(0, focus).Count('\n');
+        int line = focus < 0 ? -1 : sql.LineAt(focus) - sql.FirstLine;
         var editor = new RichTextBox
         {
             IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -306,8 +270,8 @@ public partial class WalkthroughPane : UserControl
             {
                 editor.UpdateLayout();
                 int first = sql.Acquisitions.FirstOrDefault()?.Start ?? focus;
-                int top = sql.Text.AsSpan(0, first).Count('\n');
-                int bottom = sql.Text.AsSpan(0, sql.End).Count('\n');
+                int top = sql.LineAt(first) - sql.FirstLine;
+                int bottom = sql.LineAt(sql.End) - sql.FirstLine;
                 double height = editor.Document.LineHeight;
                 int visible = (int)(editor.ViewportHeight / height);
                 int start = bottom - top + 1 <= visible ? top : line;

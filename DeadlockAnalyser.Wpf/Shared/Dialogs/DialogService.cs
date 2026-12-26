@@ -59,7 +59,7 @@ internal sealed class DialogService(
 
     public bool InspectSql(Window owner, LockRow row, string server, int? frame, ResolutionCache cache)
     {
-        var dialog = new SqlInspector(this, dependencies, row, server, frame) { Owner = owner, Cache = cache };
+        var dialog = new SqlInspector(this, dependencies, row, server, frame, cache) { Owner = owner };
         dialog.ShowDialog();
         return dialog.SourceChanged;
     }

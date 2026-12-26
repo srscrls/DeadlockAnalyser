@@ -1,4 +1,4 @@
-using DeadlockAnalyser.ViewModels.Sources;
+using DeadlockAnalyser.ViewModels.Inspection;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -25,20 +25,17 @@ public partial class WalkthroughWindow : Window
     private readonly ResolutionCache cache;
     private LockRow[] rows = [];
     private WalkthroughSequence sequence = null!;
-    private readonly Dictionary<ProcessDetails, Task<StackInspection>> inspections = [];
-    private readonly CancellationTokenSource lifetime = new();
+    private readonly InspectionService inspections;
     private int position;
-    private int revision;
     internal bool SourceChanged { get; private set; }
 
     private readonly IDialogService dialogs;
-    private readonly ISqlDependencyReader dependencies;
 
     internal WalkthroughWindow(IDialogService dialogs, ISqlDependencyReader dependencies, GraphDetails graph, CycleList cycles, int selected,
         IReadOnlyDictionary<int, KeyCandidate> keys, string server, ResolutionCache cache, DeadlockGraph? capture)
     {
         this.dialogs = dialogs;
-        this.dependencies = dependencies;
+        inspections = new(dependencies, cache, server);
         InitializeComponent();
         this.graph = graph;
         this.cycles = cycles;
@@ -69,13 +66,13 @@ public partial class WalkthroughWindow : Window
         }
         Cycles.ItemsSource = cycles.Paths.Select((p,i) => $"Cycle {i+1} · {p.Length} workers");
         Loaded += (_, _) => Cycles.SelectedIndex = selected;
-        Closed += (_, _) => { revision++; lifetime.Cancel(); lifetime.Dispose(); };
+        Closed += (_, _) => inspections.Dispose();
     }
 
     private void ChangeCycle(object sender, SelectionChangedEventArgs e)
     {
         if (Cycles.SelectedIndex < 0) return;
-        inspections.Clear();
+        inspections.Reset();
         rows = LockRow.Build(graph, cycles.Paths[Cycles.SelectedIndex], keys);
         sequence = new(rows);
         Subtitle.Text = $"{rows[0].Worker.Database ?? "SQL Server"}   /   Reconstructed sequence" +
@@ -95,20 +92,13 @@ public partial class WalkthroughWindow : Window
         Move(0);
     }
 
-    private Task<StackInspection> Inspect(LockRow row)
-    {
-        if (inspections.TryGetValue(row.Worker, out var result)) return result;
-        var sources = FrameSources.Resolve(cache, row.Worker, server);
-        return inspections[row.Worker] = FrameSources.InspectAsync(dependencies, cache, row, server, sources, lifetime.Token);
-    }
-
     private void LoadSource(WalkthroughPane pane)
     {
         var pair = sequence.Pair(position);
         var row = rows[pane == First ? pair.Left : pair.Right];
         if (!FrameSourceControls.Choose(dialogs, this, cache, row, server, pane.Frames.SelectedIndex, pane.Options)) return;
         SourceChanged = true;
-        inspections.Remove(row.Worker);
+        inspections.Invalidate(row);
         Move(position, preserveFrames: true);
     }
 
@@ -119,7 +109,6 @@ public partial class WalkthroughWindow : Window
 
     private async void Move(int index, bool preserveFrames = false)
     {
-        int request = ++revision;
         position = index;
         var (left, right) = sequence.Pair(index);
         bool final = index == sequence.Outcome;
@@ -141,22 +130,31 @@ public partial class WalkthroughWindow : Window
 
         Confidence.Text = "Matching SQL…";
         First.Visibility = Second.Visibility = ToRight.Visibility = ToLeft.Visibility = Visibility.Hidden;
-        var stacks = await Task.WhenAll(Inspect(rows[left]), Inspect(rows[right]));
-        if (request != revision) return;
-        var sources = stacks.SelectMany(s => s.Sources).ToArray();
+        InspectionResult[]? results;
+        try
+        {
+            results = await inspections.InspectAsync(rows[left], rows[right]);
+        }
+        catch (Exception ex)
+        {
+            Confidence.Text = $"Unable to inspect SQL. {ex.Message}";
+            return;
+        }
+        if (results == null) return;
+        var sources = results.SelectMany(r => r.Stack.Sources).ToArray();
         Confidence.Text = sources.Any(s => s.Match == StatementMatch.Unverified) ? "Some SQL unverified" :
             sources.Any(s => s.Match == StatementMatch.Partial) ? "Partial SQL matches" : "Reconstructed from report";
-        void ShowPane(WalkthroughPane pane, int i, StackInspection stack)
+        void ShowPane(WalkthroughPane pane, int i, InspectionResult result)
         {
             pane.Visibility = Visibility.Visible;
             int previous = pane.Frames.SelectedIndex;
-            pane.Sources = FrameSources.Resolve(cache, rows[i].Worker, server);
-            pane.Display(rows[i], stack, sequence.Owner(i, index), sequence.Wait(i, index),
+            pane.Sources = result.Sources;
+            pane.Display(rows[i], result.Stack, sequence.Owner(i, index), sequence.Wait(i, index),
                 sequence.IsVictim(i, index), rows[sequence.Blocker(i)].Session);
             if (preserveFrames) pane.Frames.SelectedIndex = previous;
         }
-        ShowPane(First, left, stacks[0]);
-        ShowPane(Second, right, stacks[1]);
+        ShowPane(First, left, results[0]);
+        ShowPane(Second, right, results[1]);
         ToRight.Visibility = sequence.Wait(left, index) != null ? Visibility.Visible : Visibility.Hidden;
         ToLeft.Visibility = rows.Length == 2 && sequence.Wait(right, index) != null ? Visibility.Visible : Visibility.Hidden;
     }

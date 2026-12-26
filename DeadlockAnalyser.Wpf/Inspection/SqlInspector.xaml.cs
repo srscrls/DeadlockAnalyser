@@ -1,4 +1,5 @@
 using DeadlockAnalyser.ViewModels.Sources;
+using DeadlockAnalyser.ViewModels.Inspection;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -18,12 +19,11 @@ namespace DeadlockAnalyser.Inspection;
 
 public partial class SqlInspector : Window
 {
-    internal ResolutionCache Cache { get; init; } = new();
+    private readonly ResolutionCache cache;
     private readonly LockRow row;
     private readonly string server;
     private readonly Frame[] frames;
-    private readonly CancellationTokenSource lifetime = new();
-    private int revision;
+    private readonly InspectionService inspections;
     private readonly List<Expander> panels = [];
     private readonly LockEntry[] locks;
     private int selected;
@@ -32,12 +32,12 @@ public partial class SqlInspector : Window
     internal bool SourceChanged { get; private set; }
 
     private readonly IDialogService dialogs;
-    private readonly ISqlDependencyReader dependencies;
 
-    public SqlInspector(IDialogService dialogs, ISqlDependencyReader dependencies, LockRow worker, string server, int? procedureFrame = null)
+    public SqlInspector(IDialogService dialogs, ISqlDependencyReader dependencies, LockRow worker, string server, int? procedureFrame = null, ResolutionCache? cache = null)
     {
         this.dialogs = dialogs;
-        this.dependencies = dependencies;
+        this.cache = cache ?? new();
+        inspections = new(dependencies, this.cache, server);
         InitializeComponent();
         row = worker;
         this.server = server;
@@ -67,7 +67,7 @@ public partial class SqlInspector : Window
         };
         Select(procedureFrame ?? 0);
         Loaded += async (_, _) => await Display();
-        Closed += (_, _) => { revision++; lifetime.Cancel(); lifetime.Dispose(); };
+        Closed += (_, _) => inspections.Dispose();
     }
 
     private void Select(int index)
@@ -88,8 +88,9 @@ public partial class SqlInspector : Window
 
     private async void LoadSource(object sender, RoutedEventArgs e)
     {
-        if (!FrameSourceControls.Choose(dialogs, this, Cache, row, server, selected, inspection?.DependencyOptions)) return;
+        if (!FrameSourceControls.Choose(dialogs, this, cache, row, server, selected, inspection?.DependencyOptions)) return;
         SourceChanged = true;
+        inspections.Invalidate(row);
         panels[selected].IsExpanded = true;
         await Display();
     }
@@ -111,11 +112,28 @@ public partial class SqlInspector : Window
 
     private async Task Display()
     {
-        int current = ++revision;
         LoadSql.IsEnabled = false;
-        sources = FrameSources.Resolve(Cache, row.Worker, server);
-        var stack = await FrameSources.InspectAsync(dependencies, Cache, row, server, sources, lifetime.Token);
-        if (current != revision) return;
+        InspectionResult[]? results;
+        try
+        {
+            results = await inspections.InspectAsync(row);
+        }
+        catch (Exception ex)
+        {
+            // A failed replacement must not leave the previous definition or reasons on screen.
+            inspection = null;
+            highlights.Clear();
+            SourceBar.Children.Clear();
+            Reasons.ItemsSource = null;
+            foreach (var panel in panels) panel.Content = panel.Header = null;
+            Advice.Text = $"Unable to inspect SQL. {ex.Message}";
+            LoadSql.IsEnabled = true;
+            return;
+        }
+        if (results == null) return;
+        var result = results[0];
+        sources = result.Sources;
+        var stack = result.Stack;
         inspection = stack;
         LoadSql.IsEnabled = true;
         Select(selected);
@@ -124,9 +142,7 @@ public partial class SqlInspector : Window
         {
             if (!stack.Matches.TryGetValue(entry, out var match)) return "No matching SQL statement";
             var frame = stack.Sources[match.FrameIndex];
-            int line = frame.Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
-                (frame.Match == StatementMatch.Captured && int.TryParse(frames[match.FrameIndex].Line, out int reported)
-                    ? reported : 1 + frame.Text.AsSpan(0, frame.Start).Count('\n'));
+            var line = frame.StatementLine(entry)?.ToString() ?? "?";
             return $"{match.Operation} · Frame {match.FrameIndex + 1}, line {line}{(match.Inferred ? " · Likely" : "")}";
         }
 

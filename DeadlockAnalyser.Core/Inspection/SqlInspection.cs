@@ -343,6 +343,23 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
     }
 
     public int FirstLine { get; init; } = 1;
+
+    // Offsets are relative to Text. The gutter and lock descriptions use original SQL lines.
+    public int LineAt(int offset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, Text.Length);
+        int line = FirstLine;
+        for (int i = 0; i < offset; i++)
+            if (Text[i] == '\n' || Text[i] == '\r' && (i + 1 == Text.Length || Text[i + 1] != '\n'))
+                line++;
+        return line;
+    }
+
+    public int? StatementLine(LockEntry entry) =>
+        Acquisitions.FirstOrDefault(a => a.Entry == entry)?.Line ??
+        (Start >= 0 ? LineAt(Start) : null);
+
     public string? Operation { get; init; }
 
     private static bool Identifier(TSqlParserToken token) =>

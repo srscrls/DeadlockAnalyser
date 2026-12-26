@@ -76,7 +76,11 @@ The separate CycleAnalysis text API includes all matching owner entries. Its exp
 
 [ProcedureLookup](DeadlockAnalyser.ViewModels/Overview/ProcedureLookup.cs) collects missing procedure definitions, reads each distinct address once per lookup with up to three concurrent requests, then inspects each worker. Cached-only mode performs no database reads. Overview owns cancellation when the graph, server or mapping changes.
 
-[FrameSources](DeadlockAnalyser.ViewModels/Sources/FrameSources.cs) selects explicit frame choices first, followed by cached definitions and captured SQL. SQL inspection and Walkthrough also use it for dependency matching. [FrameSourceControls](DeadlockAnalyser.Wpf/Sources/FrameSourceControls.cs) opens the source dialog and displays match badges.
+[FrameSources](DeadlockAnalyser.ViewModels/Sources/FrameSources.cs) selects explicit frame choices first, followed by cached definitions and captured SQL. [FrameSourceControls](DeadlockAnalyser.Wpf/Sources/FrameSourceControls.cs) opens the source dialog and displays match badges.
+
+SQL inspection and Walkthrough each own an [InspectionService](DeadlockAnalyser.ViewModels/Inspection/InspectionService.cs). It snapshots the sources, matches statements and resolves dependencies. Each result carries the sources used to build its stack. Repeated steps reuse work for the same lock row. Changing a source invalidates that row, changing cycles resets the service, and closing the window cancels outstanding reads. Only the latest request can publish results.
+
+[SqlInspection](DeadlockAnalyser.Core/Inspection/SqlInspection.cs) calculates original statement and gutter lines. [StatementView](DeadlockAnalyser.ViewModels/Inspection/StatementView.cs) selects the highlights visible at a walkthrough step. [SqlExcerpt](DeadlockAnalyser.Core/Inspection/SqlExcerpt.cs) adjusts offsets for the selected text while retaining original line numbers. The WPF controls handle colours, layout and scrolling.
 
 ## Adding another external reader
 

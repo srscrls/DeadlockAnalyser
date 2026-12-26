@@ -30,13 +30,7 @@ internal sealed class SqlLineNumbers : FrameworkElement
         face = new Typeface(editor.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         numberWidth = 18 + Math.Max(2, (firstLine - 1 + starts.Count).ToString(CultureInfo.InvariantCulture).Length) * editor.FontSize * 0.65;
         // Scope offsets are exclusive at the end. Count source lines, not wrapped display rows.
-        int LineAt(int offset)
-        {
-            int line = 0;
-            for (int i = 0; i < offset; i++)
-                if (sql.Text[i] == '\n' || (sql.Text[i] == '\r' && (i + 1 == sql.Text.Length || sql.Text[i + 1] != '\n'))) line++;
-            return line;
-        }
+        int LineAt(int offset) => sql.LineAt(offset) - sql.FirstLine;
         scopes = sql.Scopes.OrderBy(x => x.Start).Select(x =>
             (LineAt(x.Start), LineAt(x.End - 1), x.HasEnd)).ToArray();
         Width = numberWidth + scopes.Length * 13;
