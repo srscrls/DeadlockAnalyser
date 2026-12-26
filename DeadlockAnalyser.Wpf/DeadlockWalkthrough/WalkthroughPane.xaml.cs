@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Sources;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -149,7 +150,7 @@ public partial class WalkthroughPane : UserControl
     {
         int index = Frames.SelectedIndex;
         SourceBar.Visibility = Visibility.Visible;
-        FrameSources.Show(SourceBar, Sources[index], stack.Sources[index]);
+        FrameSourceControls.Show(SourceBar, Sources[index], stack.Sources[index]);
         Frames.ToolTip = stack.Sources[index].Status;
         Highlights.Clear();
         Source.Children.Clear();

@@ -27,7 +27,7 @@ Each tab owns its layout and local interactions in a UserControl. Start with [Lo
 
 ## Where tab behaviour lives
 
-The folders in [DeadlockAnalyser.ViewModels](DeadlockAnalyser.ViewModels) match the WPF feature folders. Start in the view model for decisions about what to show. Start in the WPF control for layout, scrolling, events, dialogs and asynchronous lookup coordination.
+The folders in [DeadlockAnalyser.ViewModels](DeadlockAnalyser.ViewModels) match the WPF feature folders. Start in the view model for decisions about what to show. Start in the WPF control for layout, scrolling, events, dialogs and the lifetime of asynchronous operations.
 
 | View model | Responsibilities |
 | --- | --- |
@@ -50,11 +50,17 @@ When changing the database mapping, rebuild the Overview selection even if the c
 
 ## Trace a lookup
 
-1. Overview selects a graph and its resolution cache. Mapped graphs use an independent cache.
-2. Overview requests a key through IKeyRecordReader. The SQL Server implementation checks the original wait, mapping and current catalog before reading matching keys. Record windows use the same reader to fetch the complete row.
+1. Overview creates a [ResolutionSession](DeadlockAnalyser.ViewModels/Overview/ResolutionSession.cs) per import. The session selects the original cache or a separate cache for each mapped graph. Removing a mapping discards that graph’s restored cache.
+2. [KeyLookup](DeadlockAnalyser.ViewModels/Overview/KeyLookup.cs) skips cached resources and requests missing keys through IKeyRecordReader. The SQL Server implementation checks the original wait, mapping and current catalog before reading matching keys. Record windows use the same reader to fetch the complete row.
 3. The SQL connection factory returns a fresh unopened connection for each operation. The reader opens and disposes it. Stateless readers are shared. Connections and the resolution cache are never registered as singletons.
 4. [Static SQL](DeadlockAnalyser.Infrastructure/SqlServer/Queries) is embedded during the build. Keep variable identifiers and filter validation in the reader and pass values as parameters. The dynamic key projection and DBCC PAGE command remain in C#.
 5. Results return to the selected graph. The same cached values feed Overview, Analysis, Resources and the walkthrough.
+
+## Trace a SQL statement
+
+[ProcedureLookup](DeadlockAnalyser.ViewModels/Overview/ProcedureLookup.cs) collects missing procedure definitions, reads each distinct address once per lookup with up to three concurrent requests, then inspects each worker. Cached-only mode performs no database reads. Overview owns cancellation when the graph, server or mapping changes.
+
+[FrameSources](DeadlockAnalyser.ViewModels/Sources/FrameSources.cs) selects explicit frame choices first, followed by cached definitions and captured SQL. SQL inspection and Walkthrough also use it for dependency matching. [FrameSourceControls](DeadlockAnalyser.Wpf/Sources/FrameSourceControls.cs) opens the source dialog and displays match badges.
 
 ## Adding another external reader
 

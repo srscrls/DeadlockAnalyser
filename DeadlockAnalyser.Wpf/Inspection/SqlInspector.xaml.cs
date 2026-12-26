@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Sources;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -75,7 +76,7 @@ public partial class SqlInspector : Window
         FramePicker.SelectedIndex = index;
         foreach (var panel in panels)
             panel.BorderBrush = panel == panels[index] ? Brushes.SteelBlue : Brushes.LightGray;
-        if (inspection != null) FrameSources.Show(SourceBar, sources[index], inspection.Sources[index]);
+        if (inspection != null) FrameSourceControls.Show(SourceBar, sources[index], inspection.Sources[index]);
     }
 
     private void ToggleFrames(object sender, RoutedEventArgs e)
@@ -87,7 +88,7 @@ public partial class SqlInspector : Window
 
     private async void LoadSource(object sender, RoutedEventArgs e)
     {
-        if (!FrameSources.Choose(dialogs, this, Cache, row, server, selected, inspection?.DependencyOptions)) return;
+        if (!FrameSourceControls.Choose(dialogs, this, Cache, row, server, selected, inspection?.DependencyOptions)) return;
         SourceChanged = true;
         panels[selected].IsExpanded = true;
         await Display();

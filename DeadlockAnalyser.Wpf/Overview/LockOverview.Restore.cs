@@ -1,14 +1,12 @@
 using System.Windows;
-using DeadlockAnalyser.Core.Caching;
+using DeadlockAnalyser.ViewModels.Overview;
 using DeadlockAnalyser.Core.Models;
 
 namespace DeadlockAnalyser.Overview;
 
 public partial class LockOverview
 {
-    private ResolutionCache originalCache = new();
-    private readonly Dictionary<DeadlockGraph, ResolutionCache> restored = new(ReferenceEqualityComparer.Instance);
-    private string originalServer = "";
+    private ResolutionSession session = new();
 
     private void ChooseRestore(object sender, RoutedEventArgs e)
     {
@@ -16,8 +14,8 @@ public partial class LockOverview
         var selected = PathPicker.SelectedIndex;
         if (sender == UseRestore && UseRestore.IsChecked != true)
         {
-            restored.Remove(capture);
-            ShowGraph(graph, paths, capture, originalServer);
+            session.Unmap(capture);
+            ShowGraph(graph, paths, capture, session.OriginalServer);
             PathPicker.SelectedIndex = selected;
             return;
         }
@@ -28,20 +26,18 @@ public partial class LockOverview
             UseRestore.IsChecked = Cache.Mapping != null;
             return;
         }
-        if (Cache.Mapping == null) originalServer = KeyServer.Text.Trim();
-        restored[capture] = new ResolutionCache { Mapping = mapping };
-        ShowGraph(graph, paths, capture, originalServer, autoLoad: true);
+        session.Map(capture, KeyServer.Text.Trim(), mapping);
+        ShowGraph(graph, paths, capture, session.OriginalServer, autoLoad: true);
         PathPicker.SelectedIndex = selected;
     }
 
     private string SelectTarget(DeadlockGraph? source, string server)
     {
-        originalServer = server;
-        Cache = source == null ? originalCache : restored.GetValueOrDefault(source, originalCache);
+        var target = session.Select(source, server);
         var mapping = Cache.Mapping;
         UseRestore.IsChecked = KeyServer.IsReadOnly = mapping != null;
         RestoreInfo.Visibility = mapping == null ? Visibility.Collapsed : Visibility.Visible;
         RestoreInfo.Content = $"Restored · {mapping?.Label}   |   Change…";
-        return mapping?.Server ?? server;
+        return target;
     }
 }

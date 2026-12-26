@@ -10,6 +10,7 @@ using DeadlockAnalyser.Overview;
 using DeadlockAnalyser.Shared.Dialogs;
 using DeadlockAnalyser.Shell;
 using DeadlockAnalyser.ViewModels.Shell;
+using DeadlockAnalyser.ViewModels.Overview;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeadlockAnalyser;
@@ -33,6 +34,8 @@ public partial class App : Application
         services.AddSingleton<ISqlFileReader, SqlFileReader>();
         services.AddSingleton<IFilePicker, FilePicker>();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddTransient<KeyLookup>();
+        services.AddTransient<ProcedureLookup>();
         services.AddTransient<LockOverview>();
         services.AddTransient<ShellViewModel>();
         services.AddTransient<MainWindow>();

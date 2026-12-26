@@ -5,7 +5,6 @@ using DeadlockAnalyser.Core.Caching;
 using DeadlockAnalyser.Core.Cycles;
 using DeadlockAnalyser.Core.DeadlockWalkthrough;
 using DeadlockAnalyser.Core.Inspection;
-using DeadlockAnalyser.Core.Interfaces;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources.Keys;
@@ -21,14 +20,14 @@ public partial class LockOverview : UserControl
     private CycleList paths = new([], false);
 
     private readonly IDialogService dialogs;
-    private readonly IKeyRecordReader keysReader;
-    private readonly ISqlDefinitionReader definitionsReader;
+    private readonly KeyLookup keys;
+    private readonly ProcedureLookup procedures;
 
-    public LockOverview(IDialogService dialogs, IKeyRecordReader keysReader, ISqlDefinitionReader definitionsReader)
+    public LockOverview(IDialogService dialogs, KeyLookup keys, ProcedureLookup procedures)
     {
         this.dialogs = dialogs;
-        this.keysReader = keysReader;
-        this.definitionsReader = definitionsReader;
+        this.keys = keys;
+        this.procedures = procedures;
         InitializeComponent();
         KeyServer.TextChanged += ServerChanged;
         OverviewGrid.LayoutUpdated += (_, _) => Arrows.Update(OverviewGrid);
@@ -108,13 +107,12 @@ public partial class LockOverview : UserControl
     private void TraceCard(object sender, System.Windows.Input.MouseEventArgs e) =>
         Arrows.Update(OverviewGrid);
 
-    internal ResolutionCache Cache { get; private set; } = new();
+    internal ResolutionCache Cache => session.Cache;
 
     internal void BeginImport()
     {
         StopLookups();
-        restored.Clear();
-        Cache = originalCache = new();
+        session = new();
     }
 
     private DeadlockGraph? capture;
@@ -221,41 +219,19 @@ public partial class LockOverview : UserControl
         UpdateRefreshButton();
         KeyServer.IsEnabled = false;
         ResolveKeys.Content = "Cancel";
-        var failures = new List<string>();
+        var cache = Cache;
         int total = source.Resources.Count(r => r.Type == "keylock");
+        void ApplyKeys()
+        {
+            foreach (var item in cache.Keys(source, server)) keyValues[item.Key] = item.Value;
+            RefreshCards();
+        }
         try
         {
-            if (automatic)
-            {
-                KeyStatus.Text = "Preparing current key lookup…";
-                await Task.Delay(400, operation.Token);
-            }
-            for (int i = 0; i < source.Resources.Length; i++)
-            {
-                var resource = source.Resources[i];
-                if (resource.Type != "keylock" || keyValues.ContainsKey(i+1)) continue;
-                operation.Token.ThrowIfCancellationRequested();
-                var target = ResourceLocator.From(source, resource);
-                KeyStatus.Text = $"Resolving R{i+1} on {target.Database}…";
-                try
-                {
-                    var result = await keysReader.ReadAsync(server, target.Database ?? "", source,
-                        target, false, operation.Token, Cache.Mapping);
-                    operation.Token.ThrowIfCancellationRequested();
-                    if (result.Key != null)
-                    {
-                        keyValues[i+1] = result.Key;
-                        Cache.RememberKey(source, server, i+1, result.Key);
-                    }
-                    else failures.Add($"R{i+1} · {result.Report}");
-                }
-                catch (Exception ex) when (ex is System.Data.Common.DbException or ArgumentException or InvalidOperationException or TimeoutException)
-                {
-                    failures.Add($"R{i+1} · {ex.Message}");
-                }
-            }
-            operation.Token.ThrowIfCancellationRequested();
-            RefreshCards();
+            var failures = await keys.ResolveAsync(source, cache, server, automatic,
+                message => KeyStatus.Text = message, operation.Token);
+            if (lookup != operation) return;
+            ApplyKeys();
             KeyStatus.Text = $"{keyValues.Count} of {total} current key candidates" +
                 (failures.Count > 0 ? " · hover for skipped resources" : " · historical values may differ");
             if (failures.Count > 0) KeyStatus.ToolTip = string.Join("\n", failures);
@@ -264,7 +240,7 @@ public partial class LockOverview : UserControl
         {
             if (lookup == operation)
             {
-                RefreshCards();
+                ApplyKeys();
                 KeyStatus.Text = "Lookup cancelled.";
             }
         }

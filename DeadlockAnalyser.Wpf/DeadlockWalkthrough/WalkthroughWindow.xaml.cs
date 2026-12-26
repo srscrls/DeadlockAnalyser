@@ -1,3 +1,4 @@
+using DeadlockAnalyser.ViewModels.Sources;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows;
@@ -105,7 +106,7 @@ public partial class WalkthroughWindow : Window
     {
         var pair = sequence.Pair(position);
         var row = rows[pane == First ? pair.Left : pair.Right];
-        if (!FrameSources.Choose(dialogs, this, cache, row, server, pane.Frames.SelectedIndex, pane.Options)) return;
+        if (!FrameSourceControls.Choose(dialogs, this, cache, row, server, pane.Frames.SelectedIndex, pane.Options)) return;
         SourceChanged = true;
         inspections.Remove(row.Worker);
         Move(position, preserveFrames: true);
