@@ -18,10 +18,10 @@
             <DockPanel>
                 <ComboBox DockPanel.Dock="Right" Name="Cycles" Width="210" VerticalAlignment="Center"
                           Padding="8,5" SelectionChanged="ChangeCycle"/>
-                <TextBlock DockPanel.Dock="Right" Name="Confidence" VerticalAlignment="Center" Margin="12,0,20,0"/>
+                <TextBlock DockPanel.Dock="Right" Name="Confidence" Text="{Binding Confidence}" VerticalAlignment="Center" Margin="12,0,20,0"/>
                 <StackPanel>
                     <TextBlock Text="Deadlock Walkthrough" FontWeight="SemiBold" FontSize="22"/>
-                    <TextBlock Name="Subtitle" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Name="Subtitle" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -29,17 +29,17 @@
             <StackPanel>
                 <DockPanel>
                     <Border DockPanel.Dock="Left" Background="#E7F1FC" Padding="9,4" CornerRadius="4" Margin="0,0,12,0">
-                        <TextBlock Name="Counter" FontWeight="SemiBold"/>
+                        <TextBlock Name="Counter" Text="{Binding Counter}" FontWeight="SemiBold"/>
                     </Border>
-                    <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap"/>
+                    <TextBlock Name="Heading" Text="{Binding Heading}" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap"/>
                 </DockPanel>
-                <TextBlock Name="Detail" Margin="0,8,0,14" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Name="Detail" Text="{Binding Detail}" ToolTip="{Binding Detail}" Margin="0,8,0,14" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis"/>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Name="RestartButton" Content="Restart" Click="Restart"/>
-                        <Button Name="Previous" Content="Previous" Click="Back"/>
-                        <Button Name="Next" Content="Next →" Click="Forward" Background="#12655E" Foreground="White"/>
-                        <Button Name="CompleteButton" Content="Show full deadlock" Click="Complete"/>
+                        <Button Name="RestartButton" IsEnabled="{Binding CanRestart}" Content="Restart" Click="Restart"/>
+                        <Button Name="Previous" IsEnabled="{Binding CanRestart}" Content="Previous" Click="Back"/>
+                        <Button Name="Next" Content="{Binding NextLabel}" Click="Forward" Background="#12655E" Foreground="White"/>
+                        <Button Name="CompleteButton" IsEnabled="{Binding CanShowComplete}" Content="Show full deadlock" Click="Complete"/>
                     </StackPanel>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <StackPanel Name="Progress" Orientation="Horizontal"/>

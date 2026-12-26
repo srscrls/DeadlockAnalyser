@@ -88,6 +88,14 @@ SQL inspection and Walkthrough each own an [InspectionService](DeadlockAnalyser.
 
 Each [LockReasonViewModel](DeadlockAnalyser.ViewModels/Inspection/LockReasonViewModel.cs) provides a lock heading and statement summary. Expanding a reason creates its [LockDetailsViewModel](DeadlockAnalyser.ViewModels/Inspection/LockDetailsViewModel.cs) and [LockDetailsView](DeadlockAnalyser.Wpf/Inspection/LockDetailsView.xaml) on demand. Conflict rules and mode explanations remain in Core. The window coordinates focus, hover highlighting, scrolling and the SQL source dialog.
 
+## Deadlock Walkthrough
+
+[WalkthroughSequence](DeadlockAnalyser.Core/DeadlockWalkthrough/WalkthroughSequence.cs) reconstructs the steps from the selected cycle. [WalkthroughViewModel](DeadlockAnalyser.ViewModels/DeadlockWalkthrough/WalkthroughViewModel.cs) controls navigation, progress, arrow visibility, confidence and the outcome. Its InspectionService reuses worker inspections across steps and resets when the cycle changes.
+
+[WalkthroughPaneViewModel](DeadlockAnalyser.ViewModels/DeadlockWalkthrough/WalkthroughPaneViewModel.cs) selects the active frame, chooses between a single frame, separate acquisition and waiting statements, or dependency SQL, and supplies both resource cards. Loading SQL refreshes the affected worker while preserving the step and frame selections.
+
+[WalkthroughWindow](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughWindow.xaml) coordinates the two panes and their hover highlights. [WalkthroughCardView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughCardView.xaml) provides resource links. [WalkthroughStatementView](DeadlockAnalyser.Wpf/DeadlockWalkthrough/WalkthroughStatementView.xaml) renders SQL, statement headers, line numbers and scrolling. See [WalkthroughViewModelTests](DeadlockAnalyser.Tests/ViewModels/WalkthroughViewModelTests.cs) for playback and source selection scenarios.
+
 ## Adding another external reader
 
 Define a narrow contract under Core/Interfaces using application types. Implement it under Infrastructure, register the pair in App.xaml.cs, then inject the interface into the consumer. Use IFilePicker for native file selection and IDialogService for modal interactions. Pass cancellation tokens through to the provider. Keep credentials, connections and SQL commands out of the view and Core.

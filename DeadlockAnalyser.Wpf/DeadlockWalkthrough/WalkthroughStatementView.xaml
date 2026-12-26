@@ -1,0 +1,20 @@
+<UserControl x:Class="DeadlockAnalyser.DeadlockWalkthrough.WalkthroughStatementView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:local="clr-namespace:DeadlockAnalyser.DeadlockWalkthrough"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel x:Name="Heading" DockPanel.Dock="Top" ToolTip="{Binding Tooltip}" Margin="0,1,0,3">
+            <Border Name="Badge" Padding="9,5" Margin="0,0,9,0" CornerRadius="4">
+                <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="Bold" FontSize="13"/>
+            </Border>
+            <TextBlock Text="{Binding Role}" DockPanel.Dock="Right" Margin="8,0" FontSize="13"
+                       VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="16"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </DockPanel>
+        <DockPanel Name="EditorPanel">
+            <RichTextBox Name="Editor" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                         FontFamily="Consolas" FontSize="14" BorderThickness="0" Padding="4"/>
+        </DockPanel>
+    </DockPanel>
+</UserControl>
