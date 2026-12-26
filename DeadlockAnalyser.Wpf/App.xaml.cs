@@ -1,6 +1,7 @@
 using System.Windows;
 using DeadlockAnalyser.Core.Interfaces;
 using DeadlockAnalyser.Infrastructure.FileSystem;
+using DeadlockAnalyser.Infrastructure.Xml;
 using DeadlockAnalyser.Infrastructure.SqlServer.Connections;
 using DeadlockAnalyser.Infrastructure.SqlServer.Database;
 using DeadlockAnalyser.Infrastructure.SqlServer.Definitions;
@@ -30,6 +31,7 @@ public partial class App : Application
         services.AddSingleton<IExtendedEventsReader, ExtendedEventsReader>();
         services.AddSingleton<IDatabaseCatalog, DatabaseCatalog>();
         services.AddSingleton<IDatabaseMappingValidator, DatabaseMappingValidator>();
+        services.AddSingleton<IDeadlockXmlReader, DeadlockXmlReader>();
         services.AddSingleton<IDeadlockFileReader, DeadlockFileReader>();
         services.AddSingleton<ISqlFileReader, SqlFileReader>();
         services.AddSingleton<IFilePicker, FilePicker>();

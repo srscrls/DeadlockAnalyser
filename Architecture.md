@@ -43,10 +43,15 @@ When changing the database mapping, rebuild the Overview selection even if the c
 
 - **Core** owns the model, deterministic analysis, cache and [external resource interfaces](DeadlockAnalyser.Core/Interfaces). It has no SQL client, WPF or filesystem dependency.
 - **ViewModels** references only Core. The shell and tab view models run without WPF or a database.
-- **Parsing** reads deadlock XML from a stream supplied by the caller. It references Core.
-- **Infrastructure** implements the external readers and references Core and Parsing. [FileSystem](DeadlockAnalyser.Infrastructure/FileSystem) opens files. [SqlServer](DeadlockAnalyser.Infrastructure/SqlServer) contains all database operations.
+- **Infrastructure** implements the external readers and references Core. [FileSystem](DeadlockAnalyser.Infrastructure/FileSystem) opens files. [SqlServer](DeadlockAnalyser.Infrastructure/SqlServer) contains all database operations.
 - **DeadlockAnalyser.Wpf** contains WPF. Only startup references concrete Infrastructure services. The views receive interfaces through their constructors. [DialogService](DeadlockAnalyser.Wpf/Shared/Dialogs/DialogService.cs) combines those services with the selected graph, worker and cache when opening a modal window.
-- **Tests** uses ViewModels, Parsing and Core. Run `dotnet test DeadlockAnalyser.sln` without connecting to a database.
+- **Tests** uses ViewModels, Infrastructure and Core. Run `dotnet test DeadlockAnalyser.sln` without connecting to a database.
+
+## Trace an XML import
+
+File imports and Extended Events supply streams to [IDeadlockXmlReader](DeadlockAnalyser.Core/Interfaces/IDeadlockXmlReader.cs). The caller owns the stream. [DeadlockXmlReader](DeadlockAnalyser.Infrastructure/Xml/DeadlockXmlReader.cs) handles XML encoding, document limits, DTD restrictions, the known closing-tag repair and escaped event reports. It applies the same reader settings to nested and repaired XML.
+
+For each deadlock element, [DeadlockGraphParser](DeadlockAnalyser.Core/Parsing/DeadlockGraphParser.cs) validates graph structure and maps victims, workers, frames, resources and requests to Core models. Test stream handling in Tests/Infrastructure/Xml and element mapping in Tests/Parsing.
 
 ## Trace an Analysis report
 

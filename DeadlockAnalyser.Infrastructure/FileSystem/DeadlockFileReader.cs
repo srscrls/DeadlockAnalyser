@@ -2,11 +2,10 @@ using System.Xml;
 using DeadlockAnalyser.Core.Comparison;
 using DeadlockAnalyser.Core.Interfaces;
 using DeadlockAnalyser.Core.Models;
-using DeadlockAnalyser.Parsing;
 
 namespace DeadlockAnalyser.Infrastructure.FileSystem;
 
-public sealed class DeadlockFileReader : IDeadlockFileReader
+public sealed class DeadlockFileReader(IDeadlockXmlReader xmlReader) : IDeadlockFileReader
 {
     public Task<DeadlockImportResult> ReadAsync(string[] paths, CancellationToken token) =>
         Task.Run(() =>
@@ -20,7 +19,7 @@ public sealed class DeadlockFileReader : IDeadlockFileReader
                 try
                 {
                     using var file = File.OpenRead(path);
-                    var graphs = DeadlockReader.Read(file, out var repaired);
+                    var graphs = xmlReader.Read(file, out var repaired);
                     if (repaired) notes.Add($"{name} – closing tag repaired in memory");
                     input.AddRange(graphs.Select((g, i) => ($"{name} · graph {i + 1}", g)));
                 }

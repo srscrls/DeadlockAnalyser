@@ -1,7 +1,7 @@
-using System.Text;
+using System.Xml.Linq;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
-using DeadlockAnalyser.Parsing;
+using DeadlockAnalyser.Core.Parsing;
 using NUnit.Framework;
 
 namespace DeadlockAnalyser.Tests.Cycles;
@@ -27,8 +27,7 @@ public class ExchangeTests
               </resource-list>
             </deadlock>
             """;
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(xml));
-        var details = new GraphDetails(DeadlockReader.Read(input).Single());
+        var details = new GraphDetails(DeadlockGraphParser.Parse(XElement.Parse(xml)));
         var exchange = details.Resources.Single();
         Assert.That(exchange.Resource.IsExchange, Is.True);
         Assert.That(exchange.Target, Is.EqualTo("e_waitPipeGetRow"));

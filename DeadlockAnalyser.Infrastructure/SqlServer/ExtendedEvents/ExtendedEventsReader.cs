@@ -5,11 +5,10 @@ using DeadlockAnalyser.Core.Comparison;
 using DeadlockAnalyser.Core.Interfaces;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Infrastructure.SqlServer.Connections;
-using DeadlockAnalyser.Parsing;
 
 namespace DeadlockAnalyser.Infrastructure.SqlServer.ExtendedEvents;
 
-public sealed class ExtendedEventsReader(ISqlConnectionFactory connections) : IExtendedEventsReader
+public sealed class ExtendedEventsReader(ISqlConnectionFactory connections, IDeadlockXmlReader xmlReader) : IExtendedEventsReader
 {
     private static readonly string TargetSql = SqlText.Read("GetEventTarget");
 
@@ -59,7 +58,7 @@ public sealed class ExtendedEventsReader(ISqlConnectionFactory connections) : IE
             try
             {
                 using var stream = new MemoryStream(Encoding.UTF8.GetBytes(reader.GetString(1)));
-                foreach (var graph in DeadlockReader.Read(stream)) input.Add((source, graph));
+                foreach (var graph in xmlReader.Read(stream, out _)) input.Add((source, graph));
             }
             catch (Exception ex) when (ex is XmlException or InvalidDataException)
             {
