@@ -26,7 +26,7 @@ public class InspectionServiceTests
             Interlocked.Increment(ref Calls);
             Started.TrySetResult();
             await Release.Task.WaitAsync(token);
-            return new() { ["Db.dbo.V"] = new("SQL Server", "CREATE VIEW dbo.V AS SELECT * FROM dbo.T", "") };
+            return new() { ["Db.dbo.V"] = SqlSource.FromServer(new("server", "Db", "dbo", "V"), "CREATE VIEW dbo.V AS SELECT * FROM dbo.T") };
         }
     }
 

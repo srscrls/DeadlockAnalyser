@@ -87,7 +87,7 @@ public sealed record SqlDependency(string Database, string Schema, string Name, 
                 if (ancestors.Contains(obj.Key) || targets.Any(e => obj.Key.Equals(
                     e.Resource.Resource.ObjectName?.Replace("[", "").Replace("]", ""), StringComparison.OrdinalIgnoreCase))) continue;
                 definitions.TryGetValue(obj.Key, out var source);
-                if (source?.Kind == "Table") continue;
+                if (source?.Type == SqlSourceType.Table) continue;
                 stack.DependencyOptions.TryAdd(obj, (chain.Count + (root == null ? 1 : 2), source));
                 if (source?.Definition is not { } text) continue;
                 if (!parsed.TryGetValue(obj, out var child))

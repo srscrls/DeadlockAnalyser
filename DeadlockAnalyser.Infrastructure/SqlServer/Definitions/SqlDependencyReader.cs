@@ -22,10 +22,11 @@ public sealed class SqlDependencyReader(ISqlConnectionFactory connections) : ISq
         Dictionary<string, SqlSource> rows = new(StringComparer.OrdinalIgnoreCase);
         while (await reader.ReadAsync(token).ConfigureAwait(false))
         {
-            string key = $"{database}.{reader.GetString(0)}.{reader.GetString(1)}";
-            var logicalKey = captured == null ? key : $"{captured}.{reader.GetString(0)}.{reader.GetString(1)}";
-            rows[logicalKey] = new(reader.GetString(2).Trim() == "U" ? "Table" : "SQL Server",
-                reader.IsDBNull(3) ? null : reader.GetString(3), $"{server} / {key}");
+            var address = new SqlObjectAddress(server, database, reader.GetString(0), reader.GetString(1), expectedId);
+            var logicalKey = $"{captured ?? database}.{address.Schema}.{address.Name}";
+            rows[logicalKey] = reader.GetString(2).Trim() == "U"
+                ? SqlSource.Table(address)
+                : SqlSource.FromServer(address, reader.IsDBNull(3) ? null : reader.GetString(3));
         }
         return rows;
     }

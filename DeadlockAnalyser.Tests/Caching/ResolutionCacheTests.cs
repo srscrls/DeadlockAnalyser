@@ -16,7 +16,7 @@ public class ResolutionCacheTests
         var other = first with { };
         var graph = new DeadlockGraph([], [first], []);
         var cache = new ResolutionCache();
-        var source = new SqlSource("From file", "SELECT 1", "sample.sql");
+        var source = SqlSource.FromFile("sample.sql", "SELECT 1");
         cache.SelectSource(first, 0, source);
         var worker = new GraphDetails(graph).Processes.Single();
         Assert.That(cache.SelectedSource(worker.Process, 0), Is.EqualTo(source));
@@ -31,7 +31,7 @@ public class ResolutionCacheTests
         var worker = new Participant("p", "51", null, null, null, []);
         var graph = new DeadlockGraph([], [worker], []);
         var cache = new ResolutionCache();
-        var paste = new SqlSource("Pasted SQL", "SELECT 2", "Local text");
+        var paste = SqlSource.Paste("SELECT 2");
         cache.SelectSource(worker, 0, paste);
         cache.SelectSource(worker, 1, SqlSource.Captured);
         cache.Invalidate(graph, "local", [("db", "dbo", "P")]);

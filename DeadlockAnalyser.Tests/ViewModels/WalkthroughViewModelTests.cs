@@ -37,7 +37,7 @@ public class WalkthroughViewModelTests
         var graph = new GraphDetails(new(victim ? ["a"] : [], [a, b], [.. resources]));
         var keys = new Dictionary<int, KeyCandidate> { [1] = new("Id = 4"), [2] = new("Id = 5") };
         if (view)
-            cache!.Dependencies(a)["Db.dbo.V"] = new("Paste", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "");
+            cache!.Dependencies(a)["Db.dbo.V"] = SqlSource.Paste("CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp");
         return new(new Offline(), graph, CycleList.Build(graph), keys, "server", cache ?? new());
     }
 
@@ -141,7 +141,7 @@ public class WalkthroughViewModelTests
         var right = model.Right!;
         left.SelectFrame(2);
         right.SelectFrame(1);
-        cache.SelectSource(left.Row.Worker.Process, 2, new("Paste", "SELECT 42", ""));
+        cache.SelectSource(left.Row.Worker.Process, 2, SqlSource.Paste("SELECT 42"));
         await model.RefreshSourceAsync(left);
         Assert.That(model.SourceChanged, Is.True);
         Assert.That(model.Position, Is.EqualTo(4));

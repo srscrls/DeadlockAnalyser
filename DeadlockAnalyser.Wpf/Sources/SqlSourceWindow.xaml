@@ -34,7 +34,7 @@
             <ComboBox DockPanel.Dock="Top" Name="Targets" Margin="0,0,0,10" Padding="8,5"
                       AutomationProperties.Name="Database object or dependency" Visibility="Collapsed"/>
             <TabControl DockPanel.Dock="Top" Name="Tabs" Padding="12,9" BorderBrush="#CCD9E1">
-                <TabItem Header="SQL Server">
+                <TabItem Name="ServerTab" Header="SQL Server">
                     <StackPanel>
                         <UniformGrid Columns="2">
                             <StackPanel Margin="0,0,10,5"><TextBlock Text="Server"/><TextBox Name="Server"/></StackPanel>
@@ -50,13 +50,13 @@
                         </DockPanel>
                     </StackPanel>
                 </TabItem>
-                <TabItem Header="From file">
+                <TabItem Name="FileTab" Header="From file">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Name="BrowseButton" Content="Browse…" Click="Browse" Margin="8,0,0,0"/>
                         <TextBox Name="FileNameBox" IsReadOnly="True" VerticalContentAlignment="Center"/>
                     </DockPanel>
                 </TabItem>
-                <TabItem Header="Paste SQL">
+                <TabItem Name="PasteTab" Header="Paste SQL">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Clear" Click="ClearPaste"/>
                         <TextBlock VerticalAlignment="Center" Text="Paste a procedure definition or SQL batch. SQL is never executed."/>

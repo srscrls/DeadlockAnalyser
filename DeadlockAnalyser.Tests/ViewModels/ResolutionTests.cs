@@ -122,7 +122,7 @@ public class ResolutionTests
         var details = new GraphDetails(Example());
         var cache = new ResolutionCache();
         var reader = new Procedures();
-        var pasted = new SqlSource("Paste", "SELECT * FROM dbo.Orders", "Manual");
+        var pasted = SqlSource.Paste("SELECT * FROM dbo.Orders");
         cache.SelectSource(details.Processes[0].Process, 0, SqlSource.Captured);
         cache.SelectSource(details.Processes[1].Process, 0, pasted);
         await new ProcedureLookup(reader).InspectAsync(details, cache, "localhost", false, (_, _) => { }, default);

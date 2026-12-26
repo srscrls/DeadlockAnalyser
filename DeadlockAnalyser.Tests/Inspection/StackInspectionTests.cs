@@ -16,7 +16,7 @@ public class StackInspectionTests
         var statement = $"SELECT * FROM dbo.A a JOIN {join} v ON v.Id=a.Id";
         var stack = new StackInspection([new("dbo.P", "1", statement)], [null], [waiter]);
         SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
-            { ["Db.dbo.V"] = new("Pasted SQL", definition, "") });
+            { ["Db.dbo.V"] = SqlSource.Paste(definition) });
         Assert.That(stack.Sources.Single().Hits.Single().Offset, Is.EqualTo(statement.IndexOf("dbo.V")));
         Assert.That(stack.Matches[waiter].Inferred, Is.True);
         Assert.That(stack.Matches[waiter].Sql, Is.EqualTo(statement));
@@ -34,7 +34,7 @@ public class StackInspectionTests
         var waiter = Entry("S", "Waiter");
         var stack = new StackInspection([new("dbo.P", "1", statement)], [null], [waiter]);
         SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
-            { ["Db.dbo.V"] = new("Pasted SQL", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "") });
+            { ["Db.dbo.V"] = SqlSource.Paste("CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp") });
         Assert.That(stack.Dependencies, Is.Empty);
         Assert.That(stack.Matches, Is.Empty);
     }
@@ -46,9 +46,9 @@ public class StackInspectionTests
         var stack = new StackInspection([new("dbo.P", "1", "SELECT * FROM dbo.OuterView")], [null], [waiter]);
         var definitions = new Dictionary<string, SqlSource>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Db.dbo.OuterView"] = new("Pasted SQL", "CREATE VIEW dbo.OuterView AS SELECT * FROM dbo.F(1)", ""),
-            ["Db.dbo.F"] = new("From file", "CREATE FUNCTION dbo.F(@i int) RETURNS TABLE AS RETURN (SELECT * FROM dbo.V)", ""),
-            ["Db.dbo.V"] = new("SQL Server", "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp", "")
+            ["Db.dbo.OuterView"] = SqlSource.Paste("CREATE VIEW dbo.OuterView AS SELECT * FROM dbo.F(1)"),
+            ["Db.dbo.F"] = SqlSource.FromFile("sample.sql", "CREATE FUNCTION dbo.F(@i int) RETURNS TABLE AS RETURN (SELECT * FROM dbo.V)"),
+            ["Db.dbo.V"] = SqlSource.FromServer(new("server", "Db", "dbo", "V"), "CREATE VIEW dbo.V AS SELECT * FROM dbo.Stamp")
         };
         SqlDependency.Apply(stack, [waiter], "Db", definitions);
         Assert.That(stack.SqlPath(waiter, "Db.dbo.P"), Is.EqualTo("P → OuterView → F → V → Stamp"));
@@ -69,8 +69,8 @@ public class StackInspectionTests
         var stack = new StackInspection([new("dbo.P", "1", "SELECT * FROM dbo.A")], [null], [waiter]);
         SqlDependency.Apply(stack, [waiter], "Db", new Dictionary<string, SqlSource>
         {
-            ["Db.dbo.A"] = new("From file", "CREATE VIEW dbo.A AS SELECT * FROM dbo.B", ""),
-            ["Db.dbo.B"] = new("From file", $"CREATE VIEW dbo.B AS SELECT * FROM {inner}", "")
+            ["Db.dbo.A"] = SqlSource.FromFile("sample.sql", "CREATE VIEW dbo.A AS SELECT * FROM dbo.B"),
+            ["Db.dbo.B"] = SqlSource.FromFile("sample.sql", $"CREATE VIEW dbo.B AS SELECT * FROM {inner}")
         });
         Assert.That(stack.Dependencies, Is.Empty);
         Assert.That(stack.Matches, Is.Empty);

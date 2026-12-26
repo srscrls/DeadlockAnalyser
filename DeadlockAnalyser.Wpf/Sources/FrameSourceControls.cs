@@ -22,7 +22,7 @@ internal static class FrameSourceControls
         if (dialog.Target is { } target)
         {
             var overrides = cache.Dependencies(row.Worker.Process);
-            if (dialog.Selection.Definition == null) overrides.Remove(target.Key);
+            if (dialog.Selection.Type == SqlSourceType.Captured) overrides.Remove(target.Key);
             else overrides[target.Key] = dialog.Selection;
         }
         else cache.SelectSource(row.Worker.Process, index, dialog.Selection);

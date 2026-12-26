@@ -24,7 +24,7 @@ public static class FrameSources
             {
                 var (db, schema, name) = ProcedureAddress.Address(worker, frame);
                 if (cache.Definition(server, db, schema, name) is { } definition)
-                    return new SqlSource("SQL Server", definition, $"{server} / {cache.DatabaseFor(db)}.{schema}.{name}");
+                    return SqlSource.FromServer(new(server, cache.DatabaseFor(db), schema, name, cache.Mapping?.TargetId), definition);
             }
             return SqlSource.Captured;
         }).ToArray();

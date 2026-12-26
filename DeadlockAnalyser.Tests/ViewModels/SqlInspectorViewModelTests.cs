@@ -78,7 +78,7 @@ public class SqlInspectorViewModelTests
         using var model = Create(1);
         await model.RefreshAsync();
         var previous = model.Reasons[1];
-        model.Cache.SelectSource(model.Row.Worker.Process, 0, new("Paste", "CREATE PROC dbo.Tr AS\n" + Read, ""));
+        model.Cache.SelectSource(model.Row.Worker.Process, 0, SqlSource.Paste("CREATE PROC dbo.Tr AS\n" + Read));
         model.ExpandAll(false);
         await model.RefreshAsync(sourceChanged: true);
         Assert.That(model.SelectedIndex, Is.EqualTo(1));

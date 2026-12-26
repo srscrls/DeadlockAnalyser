@@ -99,3 +99,14 @@ Each [LockReasonViewModel](DeadlockAnalyser.ViewModels/Inspection/LockReasonView
 ## Adding another external reader
 
 Define a narrow contract under Core/Interfaces using application types. Implement it under Infrastructure, register the pair in App.xaml.cs, then inject the interface into the consumer. Use IFilePicker for native file selection and IDialogService for modal interactions. Pass cancellation tokens through to the provider. Keep credentials, connections and SQL commands out of the view and Core.
+
+## Load SQL Source
+
+Both SQL inspection and Deadlock Walkthrough use the same source dialog.
+`ViewModels/Sources/SqlSourceViewModel` manages target selection, independent tab drafts,
+cancellation and validation. The WPF window handles the file picker and renders the preview.
+`ISqlDefinitionReader` and `ISqlFileReader` perform external reads.
+
+Use `SqlSource.Type` and `SqlObjectAddress` for decisions. `Kind` and `Detail` are display labels.
+Captured SQL explicitly overrides automatic loading. A table and an unavailable module definition
+can also have no SQL text. Manual reads of a mapped restore check its expected database ID.

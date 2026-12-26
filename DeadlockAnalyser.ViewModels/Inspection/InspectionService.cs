@@ -85,9 +85,11 @@ public sealed class InspectionService(ISqlDependencyReader dependencyReader, Res
             Dictionary<string, SqlSource> dependencies = new(StringComparer.OrdinalIgnoreCase);
             try
             {
-                if (sources[0].Kind == "SQL Server" && sources[0].Detail == $"{server} / {cache.DatabaseFor(db)}.{schema}.{name}" &&
+                if (sources[0] is { Type: SqlSourceType.SqlServer, Address: { } address } &&
+                    address == new SqlObjectAddress(server, cache.DatabaseFor(db), schema, name, cache.Mapping?.TargetId) &&
                     locks.Any(e => e.Pending && !e.Exchange && !stack.Matches.ContainsKey(e)))
-                    dependencies = await dependencyReader.DependenciesAsync(server, cache.DatabaseFor(db), schema, name, token, cache.Mapping?.TargetId, db);
+                    dependencies = await dependencyReader.DependenciesAsync(address.Server, address.Database,
+                        address.Schema, address.Name, token, address.ExpectedDatabaseId, db);
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException or ArgumentException or OperationCanceledException)
             {
