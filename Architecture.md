@@ -119,3 +119,18 @@ It owns scroll positioning and subscribes to editor events once per viewer.
 `SqlSourceRenderer` builds the document and returns line positions and the preferred scroll target.
 `SqlLineNumbers` draws the gutter and transaction markers. Each inspection window or walkthrough
 pane shares a `SqlHighlights` instance across its viewers so resource hover can span frames.
+
+## SQL inspection
+
+[SqlInspection.Create](DeadlockAnalyser.Core/Inspection/SqlInspection.cs) remains the entry point for
+frames and source previews. [SqlInspectionBuilder](DeadlockAnalyser.Core/Inspection/SqlInspectionBuilder.cs)
+assembles each result from the following components.
+
+- `ParsedSql` collects ScriptDom tokens and references. Recovery of an incomplete OPTION clause keeps original offsets.
+- `SqlStatementMatcher` chooses the statement range and confidence. A line hint alone is unverified.
+- `SqlResourceMatcher` finds table and index spans and flags tentative matches in incomplete SQL.
+- `LockAcquisitionDetector` gathers plausible held locks. Only unambiguous candidates are displayed as acquisitions.
+- `SqlScopeDetector` locates trigger bodies and transaction boundaries.
+- `SqlLockExplanation` formats statement evidence and shares operation descriptions with `LockExplanation`.
+
+The result retains source line mapping. `StackInspection` combines results across frames.

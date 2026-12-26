@@ -24,4 +24,8 @@ internal sealed class TableReferences : TSqlFragmentVisitor
         if (node.SchemaObject != null) { Tables.Add(node.SchemaObject); Named.Add(node); }
         base.ExplicitVisit(node);
     }
+
+    internal static bool IsStraightLine(TSqlStatement s) =>
+        s is UpdateStatement or InsertStatement or DeleteStatement or MergeStatement
+            or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement or PredicateSetStatement;
 }

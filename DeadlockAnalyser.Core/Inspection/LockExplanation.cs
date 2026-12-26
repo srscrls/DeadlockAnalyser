@@ -60,7 +60,7 @@ public static class LockExplanation
         if (entry.Link.Role == "Owner" && entry.Pending)
             return "This request is queued. SQL Server lists it among the owners but has not confirmed a grant.";
         var action = entry.Link.Request.RequestType == "convert" ? "The worker is requesting a mode change. " : "";
-        string purpose = match == null ? "" : SqlInspection.Purpose(match.Operation, entry.Mode);
+        string purpose = match == null ? "" : SqlLockExplanation.Purpose(match.Operation, entry.Mode);
         var scope = entry.Resource.Resource.Type == "ridlock" ? " The RID identifies a single heap row." :
             entry.HasPage ? " Different rows on this page can conflict." : "";
         return action + (purpose.Length == 0 ? "" : purpose + " ") + Protection(entry.Mode) + scope;

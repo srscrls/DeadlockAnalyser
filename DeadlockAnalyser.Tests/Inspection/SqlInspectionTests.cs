@@ -206,4 +206,43 @@ public class SqlInspectionTests
         Assert.That(worker.ProcedureFrameIndex, Is.EqualTo(-1));
         Assert.That(worker.DisplayProcedure, Is.EqualTo("SQL batch"));
     }
+
+    [Test]
+    public void RecoveredSelectKeepsOriginalOffsetsAndCapturedLineNumbers()
+    {
+        const string sql = "SELECT Id\r\nFROM dbo.Orders OPTION (MAXDOP";
+        var result = SqlInspection.Create(new(null, "42", sql), null, [Key("S", "Waiter")]);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Partial));
+        Assert.That(result.Text[result.Start..result.End], Is.EqualTo(sql));
+        var hit = result.Hits.Single();
+        Assert.That(result.Text.Substring(hit.Offset, hit.Length), Is.EqualTo("dbo.Orders"));
+        Assert.That(result.LineAt(hit.Offset), Is.EqualTo(43));
+        Assert.That(hit.Tentative, Is.False);
+    }
+
+    [Test]
+    public void AmbiguousSameLineReadsDoNotInferEarlierLocksOrTransactionScope()
+    {
+        const string read = "SELECT Id FROM dbo.Orders";
+        var text = $"BEGIN TRAN;\nUPDATE dbo.Orders SET Id=2;\n{read}; {read};\nCOMMIT;";
+        var result = SqlInspection.Create(new("dbo.P", "3", read), text, [Key()]);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Unverified));
+        Assert.That(result.Hits, Has.Count.EqualTo(3));
+        Assert.That(result.Acquisitions, Is.Empty);
+        Assert.That(result.Scopes, Is.Empty);
+    }
+
+    [Test]
+    public void PartialReadKeepsTransactionScopeAndEarlierAcquisitionLine()
+    {
+        const string read = "SELECT Id FROM dbo.Orders WHERE Id=@OrderId";
+        var text = $"BEGIN TRAN;\r\nUPDATE dbo.Orders SET Id=2;\r\n{read};\r\nCOMMIT;";
+        var held = Key();
+        var result = SqlInspection.Create(new("dbo.P", "3", read[..^2]), text, [held]);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Partial));
+        Assert.That(result.Text[result.Start..result.End], Is.EqualTo(read));
+        Assert.That(result.StatementLine(held), Is.EqualTo(2));
+        Assert.That(result.Scopes.Single().HasEnd, Is.True);
+        Assert.That(result.TooltipExplanation(held), Does.Contain("UPDATE dbo.Orders SET Id=2"));
+    }
 }
