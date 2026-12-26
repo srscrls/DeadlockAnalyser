@@ -1,5 +1,11 @@
 # DeadlockAnalyser
 
+## Analysis
+
+Select a cycle to see its pattern, victim, participants, lock modes and exchange references. The first recommendation opens automatically. Compare the supporting evidence with the execution plan and transaction history. A likely lookup is an inference from the access paths and captured SELECT. Analysis does not retrieve plans or execute suggested SQL.
+
+For simple single-table SELECTs, successful key resolution supplies current index coverage. The analyser compares projected columns with the index keys, includes and implicit clustered locator. It can show a proposed index for an isolated test copy without the original index. Filtered, unique and partitioned indexes receive an INCLUDE fragment to preserve the existing definition. Check predicate columns, options, write costs and plans before deployment. Suggested hints are controlled experiments. An illustrative access sequence is not a SQL rewrite.
+
 ## Deadlock Walkthrough
 
 For a two-process deadlock without exchange resources, Overview uses **Deadlock Walkthrough** instead of inline stepping. The window opens on the selected cycle, or Cycle 1 from **All workers**. Open it after resource lookups finish. Select a cycle and use **Next**, **Previous** or the step labels. **Show full deadlock** jumps to the outcome, where the victim is identified. For larger deadlocks or any report containing a parallel exchange, use the Overview cycle picker and **Step through** instead.

@@ -13,6 +13,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         Overview.KeysChanged += keys =>
         {
+            analysisKeys = keys;
+            RefreshAnalysis();
             if (Locks.ItemsSource is ResourceGridRow[] rows)
                 foreach (var row in rows) row.UpdateKey(keys.GetValueOrDefault(row.Item.Number));
         };

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using DeadlockAnalyser.Core;
 
@@ -8,6 +8,8 @@ public partial class MainWindow
 {
     private void LoadAnalysis()
     {
+        analysisKeys = new Dictionary<int, KeyCandidate>();
+        Report.Visibility = cycleList.Paths.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AnalysisPicker.SelectedIndex = -1;
         AnalysisPicker.ItemsSource = cycleList.Paths.Select((path, index) =>
         {
@@ -20,13 +22,18 @@ public partial class MainWindow
         AnalysisGraph.IsEnabled = cycleList.Paths.Count > 0;
         AnalysisNote.Text = cycleList.Truncated ? "Cycle search limit reached. Results are partial."
             : cycleList.Paths.Count == 0 ? "No resolved cycle available for analysis."
-            : "Based on the XML snapshot. Confirm suspected causes with execution plans and transaction history.";
+            : "";
+        AnalysisNote.Visibility = AnalysisNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void AnalyseSelection(object sender, SelectionChangedEventArgs e)
+    private IReadOnlyDictionary<int, KeyCandidate> analysisKeys = new Dictionary<int, KeyCandidate>();
+
+    private void AnalyseSelection(object sender, SelectionChangedEventArgs e) => RefreshAnalysis();
+
+    private void RefreshAnalysis()
     {
         var path = cycleList.Paths.ElementAtOrDefault(AnalysisPicker.SelectedIndex);
-        Report.DataContext = path == null ? null : CycleAnalysis.Analyse(path);
+        Report.DataContext = path == null ? null : PatternReport.Build(path, analysisKeys);
         Report.ScrollToHome();
     }
 
