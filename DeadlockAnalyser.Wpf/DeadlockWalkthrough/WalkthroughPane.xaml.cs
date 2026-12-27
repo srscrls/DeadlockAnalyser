@@ -6,6 +6,8 @@ using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Shared;
 using DeadlockAnalyser.Shared.SqlRendering;
 using DeadlockAnalyser.Sources;
+using DeadlockAnalyser.Core.Sources;
+using DeadlockAnalyser.Core.Sql;
 
 namespace DeadlockAnalyser.DeadlockWalkthrough;
 
@@ -13,6 +15,7 @@ public partial class WalkthroughPane : UserControl
 {
     private WalkthroughPaneViewModel? model;
     internal event Action<LockEntry>? InspectResource;
+    internal event Action<WalkthroughPaneViewModel, int>? InspectSql;
     internal event Action<LockEntry?>? ResourceHovered;
     internal SqlHighlights Highlights { get; } = new();
 
@@ -29,6 +32,10 @@ public partial class WalkthroughPane : UserControl
             card.MouseEnter += (_, _) => ResourceHovered?.Invoke(card.Entry);
             card.MouseLeave += (_, _) => ResourceHovered?.Invoke(null);
             card.InspectResource += entry => InspectResource?.Invoke(entry);
+            card.InspectSql += index =>
+            {
+                if (model != null) InspectSql?.Invoke(model, index ?? model.SelectedIndex);
+            };
         }
     }
 
@@ -68,6 +75,11 @@ public partial class WalkthroughPane : UserControl
         Render(model);
     }
 
+    private void InspectSelected(object sender, RoutedEventArgs e)
+    {
+        if (model != null) InspectSql?.Invoke(model, model.SelectedIndex);
+    }
+
     private void Render(WalkthroughPaneViewModel pane)
     {
         var index = pane.SelectedIndex;
@@ -81,12 +93,18 @@ public partial class WalkthroughPane : UserControl
         Highlights.Clear();
         Source.Children.Clear();
         var statements = pane.Statements();
-        var first = new WalkthroughStatementView(statements[0], Highlights);
+        var frames = pane.Row.Worker.Process.Frames;
+        bool Named(int i) => i < frames.Length && ProcedureAddress.Named(frames[i]);
+        Procedure.Visibility = statements.Length == 1 && Named(index) ? Visibility.Visible : Visibility.Collapsed;
+        ProcedureName.Text = Named(index) ? SqlObjectName.ShortLabel(frames[index].Procedure!) : "";
+        WalkthroughStatementView CreateStatement(WalkthroughStatementViewModel statement, int? frame) =>
+            new(statement, Highlights, frame is int i && Named(i) ? () => InspectSql?.Invoke(pane, i) : null);
+        var first = CreateStatement(statements[0], pane.HeldCard.FrameIndex);
         if (statements.Length == 2)
         {
             var pair = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 1 };
             pair.Children.Add(first);
-            pair.Children.Add(new WalkthroughStatementView(statements[1], Highlights));
+            pair.Children.Add(CreateStatement(statements[1], pane.RequestedCard.FrameIndex));
             Source.Children.Add(pair);
         }
         else if (pane.ShowBoth && pane.Dependencies.Length > 0)

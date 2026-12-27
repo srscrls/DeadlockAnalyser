@@ -24,7 +24,7 @@ public sealed record LockEntry(int Number, ResourceDetails Resource, RequestDeta
         : Name;
     private string KeyLabel => !string.IsNullOrWhiteSpace(KeyValue) ? KeyValue :
         !string.IsNullOrWhiteSpace(Item.Id) ? Item.Id : ObjectLabel;
-    private string InspectionResource => Item.Type switch
+    public string InspectionResource => Item.Type switch
     {
         "pagelock" => $"Page Lock ({(HasPage ? PageAddress : ObjectLabel)})",
         "ridlock" => $"RID Lock ({Resource.Rid ?? (HasPage ? PageAddress : ObjectLabel)})",

@@ -12,7 +12,7 @@ internal static class SqlScopeDetector
             var body = trigger.StatementList;
             if (body != null && body.StartOffset <= start && start < body.StartOffset + body.FragmentLength)
                 scopes.Add(new(body.StartOffset, body.StartOffset + body.FragmentLength,
-                    $"Trigger body · line {trigger.StartLine} · runs in the firing transaction"));
+                    $"Trigger body · line {trigger.StartLine} · runs in the firing transaction", IsTrigger: true));
         }
         foreach (var block in visitor.Blocks)
         {

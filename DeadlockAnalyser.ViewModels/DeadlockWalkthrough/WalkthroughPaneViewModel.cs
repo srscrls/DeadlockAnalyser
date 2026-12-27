@@ -36,8 +36,8 @@ public sealed class WalkthroughPaneViewModel
         IsVictim = victim;
         State = victim ? "VICTIM · rolled back" : wait != null ? $"Waiting for {blocker}" :
             owner == null ? "Ready" : owner.Pending ? "Queued" : owner.Exchange ? "Exchange owner" : $"Holding {owner.Mode}";
-        HeldCard = new(owner, inspection.Stack, "No lock acquired yet");
-        RequestedCard = new(wait, inspection.Stack, "No request yet");
+        HeldCard = new(owner, inspection.Stack, row.Worker, "No lock acquired yet");
+        RequestedCard = new(wait, inspection.Stack, row.Worker, "No request yet");
         Frames = inspection.Sources.Select((_, i) => $"Frame {i + 1} · {FrameSources.Name(row.Worker, i)}").ToArray();
         SelectedIndex = FrameFor(wait ?? owner) ?? 0;
         if (previous?.Row == row)

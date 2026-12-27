@@ -24,9 +24,22 @@ public sealed class ResolutionCache
 
     // Each parsed participant belongs to one report. SPIDs and XML process IDs can repeat across imports.
     private readonly Dictionary<Participant, Dictionary<int, SqlSource>> choices = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Participant, Dictionary<int, SqlSource>> shared = new(ReferenceEqualityComparer.Instance);
 
     public SqlSource? SelectedSource(Participant participant, int frame) =>
-        choices.TryGetValue(participant, out var frames) ? frames.GetValueOrDefault(frame) : null;
+        choices.GetValueOrDefault(participant)?.GetValueOrDefault(frame) ??
+        shared.GetValueOrDefault(participant)?.GetValueOrDefault(frame);
+
+    // An explicit choice (including captured SQL) always wins over another worker's definition.
+    public bool ShareSource(Participant participant, int frame, SqlSource? source)
+    {
+        if (choices.GetValueOrDefault(participant)?.ContainsKey(frame) == true ||
+            SelectedSource(participant, frame) == source) return false;
+        if (!shared.TryGetValue(participant, out var frames)) shared[participant] = frames = [];
+        if (source == null) frames.Remove(frame);
+        else frames[frame] = source;
+        return true;
+    }
 
     public void SelectSource(Participant participant, int frame, SqlSource source)
     {

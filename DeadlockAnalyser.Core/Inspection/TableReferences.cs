@@ -27,5 +27,10 @@ internal sealed class TableReferences : TSqlFragmentVisitor
 
     internal static bool IsStraightLine(TSqlStatement s) =>
         s is UpdateStatement or InsertStatement or DeleteStatement or MergeStatement
-            or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement or PredicateSetStatement;
+            or SelectStatement or WaitForStatement or SetVariableStatement or DeclareVariableStatement or PredicateSetStatement
+        || s is CreateTableStatement create && LocalTemp(create.SchemaObjectName)
+        || s is DropTableStatement drop && drop.Objects.All(LocalTemp);
+
+    private static bool LocalTemp(SchemaObjectName name) =>
+        name.Identifiers.Count == 1 && name.BaseIdentifier.Value is ['#', not '#', ..];
 }

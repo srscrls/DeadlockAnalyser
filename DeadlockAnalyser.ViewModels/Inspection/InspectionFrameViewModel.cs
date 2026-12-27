@@ -47,7 +47,7 @@ public sealed class InspectionFrameViewModel(ProcessDetails worker, Frame frame,
             if (!input && index == 0) Header += " · Executing";
             if (!input && index > 0 && Sql.Operation == "EXEC") Header += $" · Calls frame {index}";
             var flags = new List<string>();
-            if (Sql.Scopes.Count > 0) flags.Add("Transaction scope");
+            if (Sql.Scopes.Count > 0 || Sql.InheritedTransaction != null) flags.Add("Transaction scope");
             if (Sql.Acquisitions.Count > 0) flags.Add("Likely acquisition");
             if (flags.Count > 0) Header += "\n" + string.Join(" · ", flags);
             var mapped = result.Stack.Matches.Where(m => m.Value.FrameIndex == index).ToArray();

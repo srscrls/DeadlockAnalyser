@@ -21,6 +21,7 @@ public sealed class LockDetailsViewModel
         stack.Matches.TryGetValue(entry, out var match);
         Heading = entry.Exchange ? "Why this exchange?" : "Why this lock?";
         Reason = LockExplanation.Reason(entry, match);
+        if (stack.TransactionReason(entry) is { } context) Reason = context + " " + Reason;
         ModesTitle = $"Typical modes · {match?.Operation}";
         Modes = match?.TypicalModes.Select(m => KeyValuePair.Create(m.Mode, m.Purpose)).ToArray() ?? [];
         Path = match == null ? null : stack.SqlPath(entry, frameName);
@@ -59,6 +60,7 @@ public sealed class LockDetailsViewModel
             else Field("Key hash", resource.KeyHash);
             if (int.TryParse(entry.Link.Participant?.Process.Attributes.GetValueOrDefault("trancount"), out int count) && count > 0)
                 Field("Transaction", $"Open at capture (count {count})");
+            if (match != null) Field("Scope", stack.Sources[match.FrameIndex].InheritedTransaction);
         }
         Field(entry.Exchange ? "Resource ID" : "Lock ID", item.Id);
         Fields = fields;

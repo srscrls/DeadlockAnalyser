@@ -10,9 +10,16 @@
             </Border>
             <TextBlock Text="{Binding Role}" DockPanel.Dock="Right" Margin="8,0" FontSize="13"
                        VerticalAlignment="Center"/>
-            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="16"
+            <Button x:Name="Procedure" Padding="0" BorderThickness="0" Background="Transparent" Foreground="#074B88"
+                    Cursor="Hand" HorizontalContentAlignment="Left" ToolTip="Open SQL and lock inspection">
+                <TextBlock Text="{Binding Name}" TextDecorations="Underline" FontWeight="Bold" FontSize="16"
+                           TextTrimming="CharacterEllipsis"/>
+            </Button>
+            <TextBlock x:Name="PlainName" Text="{Binding Name}" FontWeight="Bold" FontSize="16"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
         </DockPanel>
+        <TextBlock x:Name="Transaction" DockPanel.Dock="Top" Margin="4,2,4,5" TextWrapping="Wrap"
+                   Foreground="DarkSlateBlue" Text="{Binding TransactionLabel}"/>
         <sql:SqlViewer x:Name="Source" FontSize="14"/>
     </DockPanel>
 </UserControl>

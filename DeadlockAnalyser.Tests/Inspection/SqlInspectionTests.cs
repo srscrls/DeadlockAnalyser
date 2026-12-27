@@ -50,6 +50,17 @@ public class SqlInspectionTests
         Assert.That(result.Match, Is.EqualTo(StatementMatch.Unverified));
     }
 
+    [TestCase("SELECT * FROM Orders o JOIN Sources s ON o.SourceId = s.Or", "derSourceId")]
+    [TestCase("SELECT * FROM Orders WHERE Id = 1 ORDER B", "Y Id")]
+    public void MatchesTruncatedWordAcrossKeywordBoundary(string captured, string suffix)
+    {
+        var statement = captured + suffix;
+        var sql = $"CREATE PROC dbo.P AS\n{statement}; SELECT 2;";
+        var result = SqlInspection.Create(new("dbo.P", "2", captured), sql, []);
+        Assert.That(result.Match, Is.EqualTo(StatementMatch.Partial));
+        Assert.That(sql[result.Start..result.End], Is.EqualTo(statement));
+    }
+
     [TestCase("@id", StatementMatch.Partial)]
     [TestCase("@id2", StatementMatch.Exact)]
     public void SeparatesEarlierWriteFromWaitingRead(string parameter, StatementMatch expected)

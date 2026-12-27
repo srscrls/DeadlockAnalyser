@@ -10,6 +10,63 @@
                 <Border DockPanel.Dock="Left" Background="White" CornerRadius="5" VerticalAlignment="Center" Padding="10,7" Margin="0,0,12,0">
                     <TextBlock Text="{Binding Mode}" FontSize="17" FontWeight="Bold"/>
                 </Border>
+                <Button x:Name="Info" DockPanel.Dock="Right" Width="34" Height="34" Margin="8,0,0,0"
+                        VerticalAlignment="Center" Background="White" Cursor="Hand"
+                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        ToolTip="Why this lock?" AutomationProperties.Name="Why this lock?" Click="Explain">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Face" CornerRadius="6" Background="{TemplateBinding Background}"
+                                    BorderBrush="#528E80" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Entry.Pending}" Value="True">
+                                    <Setter TargetName="Face" Property="BorderBrush" Value="#B57C42"/>
+                                </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Face" Property="Background" Value="#E9ECEF"/>
+                                    <Setter TargetName="Face" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Face" Property="Background" Value="#D6DBDF"/>
+                                    <Setter TargetName="Face" Property="BorderThickness" Value="1,2,1,1"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Face" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    <Setter TargetName="Face" Property="BorderThickness" Value="2"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <Grid Width="18" Height="18" IsHitTestVisible="False">
+                        <Ellipse Stroke="{Binding Foreground, ElementName=Info}" StrokeThickness="1.6"/>
+                        <Ellipse Width="2.4" Height="2.4" VerticalAlignment="Top" Margin="0,4,0,0"
+                                 Fill="{Binding Foreground, ElementName=Info}"/>
+                        <Rectangle Width="2" Height="6" RadiusX="1" RadiusY="1" Margin="0,8,0,0"
+                                   VerticalAlignment="Top" Fill="{Binding Foreground, ElementName=Info}"/>
+                    </Grid>
+                </Button>
+                <Popup x:Name="Explanation" PlacementTarget="{Binding ElementName=Info}" Placement="Top"
+                       StaysOpen="False" AllowsTransparency="True" Opened="FocusExplanation" Closed="ClearExplanation">
+                    <Border Width="420" Padding="14" BorderBrush="#9BADBE" BorderThickness="1" CornerRadius="6"
+                            Background="White" TextElement.Foreground="#203448" TextElement.FontSize="14"
+                            PreviewKeyDown="Dismiss" KeyboardNavigation.TabNavigation="Cycle">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top">
+                                <Button x:Name="DismissButton" DockPanel.Dock="Right" Content="×" FontSize="18"
+                                        Padding="5,0" AutomationProperties.Name="Close explanation" Click="CloseExplanation"/>
+                                <TextBlock FontWeight="Bold" TextWrapping="Wrap">
+                                    <Run Text="{Binding Mode, Mode=OneWay}"/> · <Run Text="{Binding Title, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DockPanel>
+                            <Button x:Name="Inspect" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8,5"
+                                    Content="Open SQL and lock inspection" Click="OpenInspector"/>
+                            <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" MaxHeight="380"/>
+                        </DockPanel>
+                    </Border>
+                </Popup>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" x:Name="Plain"/>
                     <Button Click="OpenResource" Tag="{Binding Entry}" Cursor="Hand" HorizontalContentAlignment="Left"

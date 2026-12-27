@@ -1,11 +1,23 @@
 using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Models;
 using DeadlockAnalyser.Core.Overview;
+using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace DeadlockAnalyser.Core.Sources;
 
 public static class ProcedureAddress
 {
+    public static bool DefinesProcedure(SqlSource source, string schema, string name)
+    {
+        if (source.Definition == null) return false;
+        var script = new TSql170Parser(true).Parse(new StringReader(source.Definition), out var errors);
+        if (errors.Count != 0 || script is not TSqlScript sql) return false;
+        var procedures = sql.Batches.SelectMany(b => b.Statements).OfType<ProcedureStatementBody>().ToArray();
+        if (procedures.Length != 1) return false;
+        var id = procedures[0].ProcedureReference.Name;
+        return id.BaseIdentifier.Value == name && (id.SchemaIdentifier?.Value ?? "dbo") == schema;
+    }
+
     public static bool Named(Frame frame) =>
         !string.IsNullOrWhiteSpace(frame.Procedure) &&
         !string.Equals(frame.Procedure, "adhoc", StringComparison.OrdinalIgnoreCase) &&

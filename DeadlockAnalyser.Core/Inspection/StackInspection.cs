@@ -42,6 +42,18 @@ public sealed class StackInspection
         while (depth < frames.Length && Sources[depth].Invokes(Sources[depth-1], frames[depth-1].Procedure))
             depth++;
 
+        // Keep caller offsets out of the child's line gutter. Only follow verified call edges.
+        for (int i = 1; i < depth; i++)
+        {
+            var caller = Sources[i];
+            if (caller.Transaction is not { } scope || caller.Match is not (StatementMatch.Exact or StatementMatch.Partial))
+                continue;
+            var origin = $"Inherited from Frame {i + 1} · {frames[i].Procedure} · {scope.Label}";
+            for (int child = 0; child < i; child++)
+                Sources[child] = Sources[child] with { InheritedTransaction = origin };
+            break;
+        }
+
         // Count all candidates before choosing one, including duplicate writes within a single frame.
         var candidates = Sources.Take(depth).SelectMany((s,i) => s.Candidates.Select(a => (Index:i, Acquisition:a))).ToArray();
         for (int i = 0; i < Sources.Length; i++)
@@ -79,10 +91,25 @@ public sealed class StackInspection
         return string.Join(" → ", parts);
     }
 
+    public string? TransactionReason(LockEntry entry)
+    {
+        if (!Matches.TryGetValue(entry, out var match) || entry.Pending && entry.Link.Role == "Owner") return null;
+        var source = Sources[match.FrameIndex];
+        var location = $"Frame {match.FrameIndex + 1}, line {source.StatementLine(entry)}";
+        if (entry.Pending && source.InheritedTransaction != null)
+            return $"The {match.Operation} in {location} requests {entry.Mode} within the caller’s transaction.";
+        if (!entry.Pending && match.FrameIndex > 0 && source.Transaction is { } scope &&
+            Sources[0].InheritedTransaction != null &&
+            source.Acquisitions.Any(a => a.Entry == entry && a.Start >= scope.Start && a.End <= scope.End))
+            return $"The {match.Operation} in {location} likely acquired {entry.Mode} inside the transaction opened on line {source.LineAt(scope.Start)}. The transaction continues into Frame 1.";
+        return null;
+    }
+
     public string Explain(LockEntry entry)
     {
         if (!Matches.TryGetValue(entry, out var match)) return Sources[0].Explain(entry);
-        return match.Detail + Environment.NewLine + Sources[match.FrameIndex].Explain(entry);
+        return string.Join(Environment.NewLine, new[] { match.Detail, TransactionReason(entry),
+            Sources[match.FrameIndex].Explain(entry) }.OfType<string>());
     }
 
     // A batch is not an execution trace. Only suggest an active read if one SELECT names a waiting resource.

@@ -42,6 +42,8 @@ public partial class WalkthroughWindow : Window
         Second.LoadSql.Click += (_, _) => LoadSource(model.Right);
         First.ResourceHovered += FocusResource;
         Second.ResourceHovered += FocusResource;
+        First.InspectSql += InspectSql;
+        Second.InspectSql += InspectSql;
         First.Cards.Margin = new Thickness(0, 0, 64, 0);
         Second.Cards.Margin = new Thickness(64, 0, 0, 0);
         if (capture != null)
@@ -57,6 +59,12 @@ public partial class WalkthroughWindow : Window
         Cycles.ItemsSource = model.Cycles;
         Loaded += (_, _) => Cycles.SelectedIndex = selected;
         Closed += (_, _) => model.Dispose();
+    }
+
+    private async void InspectSql(WalkthroughPaneViewModel pane, int frame)
+    {
+        if (dialogs.InspectSql(this, pane.Row, server, frame, cache))
+            await model.RefreshSourceAsync(pane);
     }
 
     private async void ChangeCycle(object sender, SelectionChangedEventArgs e) =>

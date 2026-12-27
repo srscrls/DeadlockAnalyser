@@ -20,6 +20,18 @@
         </Expander.Header>
         <StackPanel>
             <TextBlock Text="{Binding Status}" Foreground="SaddleBrown" TextWrapping="Wrap" Margin="4"/>
+            <TextBlock Text="{Binding Sql.InheritedTransaction}" Foreground="DarkSlateBlue" TextWrapping="Wrap"
+                       Margin="4,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Sql.InheritedTransaction}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <ItemsControl ItemsSource="{Binding Sql.Scopes}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

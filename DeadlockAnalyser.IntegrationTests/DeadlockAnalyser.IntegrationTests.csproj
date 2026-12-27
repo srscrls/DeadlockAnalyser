@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../DeadlockAnalyser.Wpf/DeadlockAnalyser.Wpf.csproj" />
     <None Update="Fixtures/**/*.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../examples/SplitTriggerDeadlock.sql" Link="Fixtures/Simulations/SplitTriggerDeadlock.sql" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="NUnit" Version="4.4.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />

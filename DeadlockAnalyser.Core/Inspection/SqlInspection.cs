@@ -14,6 +14,8 @@ public sealed record SqlInspection(string Text, int Start, int End, string Statu
 
     internal IReadOnlyList<LockAcquisition> Candidates { get; init; } = [];
     public IReadOnlyList<SqlScope> Scopes { get; init; } = [];
+    public string? InheritedTransaction { get; init; }
+    public SqlScope? Transaction => Scopes.FirstOrDefault(s => !s.IsTrigger);
     internal string[]? TriggerTable { get; init; }
     internal string[]? TriggerName { get; init; }
     internal string[] TriggerEvents { get; init; } = [];

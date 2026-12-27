@@ -208,6 +208,54 @@ public class StackInspectionTests
     private static readonly LockEntry Held = Entry("X", "Owner");
     private static readonly LockEntry Wait = Entry("S", "Waiter");
 
+    [Test]
+    public void TracesPageConversionToMergeInCallerAcrossLocalTempTableSetup()
+    {
+        var page = Held.Resource with { Resource = Held.Resource.Resource with { Type = "pagelock" } };
+        var held = Entry("IX", "Owner") with { Resource = page };
+        var wait = Wait with { Resource = page };
+        const string caller = """
+            CREATE PROC dbo.Parent AS
+            BEGIN TRY
+            BEGIN TRANSACTION
+            MERGE INTO Stamp AS t USING dbo.Stage AS s ON t.Id=s.Id
+            WHEN NOT MATCHED THEN INSERT (Id) VALUES (s.Id);
+            DECLARE @ids int;
+            EXEC dbo.Child @ids;
+            COMMIT;
+            END TRY BEGIN CATCH ROLLBACK; END CATCH
+            """;
+        const string child = """
+            CREATE PROC dbo.Child @id int AS
+            CREATE TABLE #work (Id int);
+            DROP TABLE IF EXISTS #work;
+            SELECT * FROM dbo.Stamp s WHERE s.OrderId=@id;
+            """;
+        var stack = new StackInspection([new("Db.dbo.Child", "4", "SELECT * FROM dbo.Stamp s WHERE s.Or"),
+            new("Db.dbo.Parent", "7", "EXEC dbo.Child @id")], [child, caller], [held, wait]);
+        Assert.That(stack.Sources.All(s => s.Match == StatementMatch.Partial), Is.True);
+        Assert.That(stack.Sources[0].InheritedTransaction, Does.Contain("Frame 2").And.Contain("line 3").And.Contain("COMMIT line 8"));
+        Assert.That(stack.Sources[0].Scopes, Is.Empty);
+        Assert.That(stack.Matches[held].Sql, Does.StartWith("MERGE INTO"));
+        Assert.That(stack.Matches[wait].Sql, Does.EndWith("OrderId=@id"));
+        Assert.That(stack.TransactionReason(held), Does.Contain("Frame 2, line 4").And.Contain("likely acquired IX"));
+        Assert.That(stack.TransactionReason(wait), Does.Contain("Frame 1, line 4").And.Contain("requests S"));
+    }
+
+    [TestCase("COMMIT;")]
+    [TestCase("ROLLBACK;")]
+    [TestCase("IF 1=1 SELECT 1;")]
+    [TestCase("DROP TABLE #work, dbo.Other;")]
+    [TestCase("DROP TABLE ##shared;")]
+    public void StopsBeforeAssigningCallerTransactionAcrossUnsafeStatements(string barrier)
+    {
+        var stack = new StackInspection([new("dbo.Child", "3", Read), new("dbo.Parent", "4", "EXEC dbo.Child")],
+            [$"CREATE PROC dbo.Child AS\n{barrier}\n{Read}",
+             $"CREATE PROC dbo.Parent AS\nBEGIN TRAN;\n{Write};\nEXEC dbo.Child; COMMIT;"], [Held, Wait]);
+        Assert.That(stack.Sources[0].InheritedTransaction, Is.Null);
+        Assert.That(stack.Matches.ContainsKey(Held), Is.False);
+    }
+
     [TestCase("", "EXEC dbo.Child", true)]
     [TestCase("COMMIT;", "EXEC dbo.Child", false)]
     [TestCase("ROLLBACK;", "EXEC dbo.Child", false)]

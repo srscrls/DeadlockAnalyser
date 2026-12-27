@@ -87,13 +87,22 @@ internal static class SqlStatementMatcher
             {
                 // Only infer a suffix on the reported line with substantial prefix evidence.
                 if (first.Line != line || needle.Length < 4 || sql.HasErrors) continue;
-                if (j != needle.Length && (needle[j].TokenType is not (TSqlTokenType.Variable or TSqlTokenType.Identifier) ||
-                    needle[j].TokenType != tokens[last].TokenType ||
-                    !tokens[last].Text.StartsWith(needle[j].Text, StringComparison.Ordinal))) continue;
+                if (j != needle.Length && !IsTruncatedWord(needle[j], tokens[last])) continue;
                 kind = StatementMatch.Partial;
             }
             matches.Add((first.Line, first.Offset, tokens[tail].Offset + tokens[tail].Text.Length, kind));
         }
         return matches;
+    }
+
+    private static bool IsTruncatedWord(TSqlParserToken prefix, TSqlParserToken full)
+    {
+        // Truncation can change the token kind, e.g. OrderSourceId becomes the keyword Or.
+        static bool IsWord(TSqlParserToken token) =>
+            token.TokenType == TSqlTokenType.Identifier || token.IsKeyword();
+
+        return (IsWord(prefix) && IsWord(full) ||
+                prefix.TokenType == TSqlTokenType.Variable && full.TokenType == TSqlTokenType.Variable)
+            && full.Text.StartsWith(prefix.Text, StringComparison.Ordinal);
     }
 }

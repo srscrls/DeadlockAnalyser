@@ -86,8 +86,10 @@ public class WalkthroughViewModelTests
         using var model = Create();
         await model.SelectCycleAsync(0);
         await model.CompleteAsync();
-        Assert.That(model.Left!.HeldCard.Title, Does.Contain("Id = 4"));
-        Assert.That(model.Right!.RequestedCard.Title, Does.Contain("Id = 4"));
+        Assert.That(model.Left!.HeldCard.Mode, Is.EqualTo("X"));
+        Assert.That(model.Left.HeldCard.Title, Is.EqualTo("Held · R1 Key Lock (Id = 4)"));
+        Assert.That(model.Right!.RequestedCard.Mode, Is.EqualTo("S"));
+        Assert.That(model.Right.RequestedCard.Title, Is.EqualTo("Requested · R1 Key Lock (Id = 4)"));
         Assert.That(model.Right.RequestedCard.Clickable, Is.True);
         Assert.That(model.Right.RequestedCard.Detail, Does.Contain("SELECT · line 7"));
     }
@@ -128,6 +130,38 @@ public class WalkthroughViewModelTests
         var dependency = model.Left.DependencyAt(0);
         Assert.That(dependency.View.Sql.Text, Does.Contain("dbo.Stamp"));
         Assert.That(dependency.Pending, Is.True);
+    }
+
+    [TestCase("Db.dbo.Run", "CREATE PROC dbo.Run AS SELECT 1", true)]
+    [TestCase("Other.dbo.Run", "CREATE PROC dbo.Run AS SELECT 1", false)]
+    [TestCase("Db.other.Run", "CREATE PROC dbo.Run AS SELECT 1", false)]
+    [TestCase("Db.dbo.Run", "CREATE PROC dbo.Other AS SELECT 1", false)]
+    [TestCase("Db.dbo.Run", "SELECT 1", false)]
+    public async Task SharesOnlyMatchingProcedureDefinitionsAcrossFramePositions(string caller, string sql, bool share)
+    {
+        var cache = new ResolutionCache();
+        var a = new Participant("a", "51", null, null, null, [new("Db.dbo.Run", "1", "SELECT 1")]);
+        var b = new Participant("b", "52", null, null, null,
+            [new("Db.dbo.Child", "1", Read), new(caller, "1", "SELECT 1")]);
+        var graph = new GraphDetails(new(["a"], [a,b], [
+            new("keylock", "r1", "Db.dbo.Stamp", "IX", [new("a", "X", null)], [new("b", "S", "wait")]),
+            new("keylock", "r2", "Db.dbo.Stamp", "IX", [new("b", "X", null)], [new("a", "S", "wait")])]));
+        using var model = new WalkthroughViewModel(new Offline(), graph, CycleList.Build(graph),
+            new Dictionary<int, KeyCandidate>(), "", cache);
+        await model.SelectCycleAsync(0);
+        var source = SqlSource.Paste(sql);
+        cache.SelectSource(a, 0, source);
+        await model.RefreshSourceAsync(model.Left!);
+        Assert.That(model.Right!.Inspection.Sources[1], Is.EqualTo(share ? source : SqlSource.Captured));
+        Assert.That(model.Right.Inspection.Sources[0], Is.EqualTo(SqlSource.Captured));
+        if (!share) return;
+        cache.SelectSource(a, 0, SqlSource.Captured);
+        await model.RefreshSourceAsync(model.Left!);
+        Assert.That(model.Right!.Inspection.Sources[1], Is.EqualTo(SqlSource.Captured));
+        cache.SelectSource(b, 1, SqlSource.Captured);
+        cache.SelectSource(a, 0, SqlSource.FromFile("run.sql", sql));
+        await model.RefreshSourceAsync(model.Left!);
+        Assert.That(cache.SelectedSource(b, 1), Is.EqualTo(SqlSource.Captured));
     }
 
     [Test]
