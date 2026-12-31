@@ -12,6 +12,29 @@ namespace DeadlockAnalyser.Tests.ViewModels;
 
 public class WalkthroughViewModelTests
 {
+    [Test]
+    public async Task InsertAndEarlierUpdateAppearOnBothHeldCards()
+    {
+        const string insert = "INSERT INTO dbo.Stamp SELECT Id FROM dbo.Other WHERE Flag IS NULL";
+        const string sql = "CREATE PROC dbo.P AS\nUPDATE s SET Id=1 FROM dbo.Stamp s;\n" + insert;
+        Participant Worker(string id) => new(id, id, null, null, null, [new("Db.dbo.P", "4", insert[..^1])]);
+        Resource Key(string id, string owner, string waiter) => new("keylock", id, "Db.dbo.Stamp", "PK_Stamp",
+            [new(owner, "X", null)], [new(waiter, "X", "wait")]);
+        var graph = new GraphDetails(new(["1"], [Worker("1"), Worker("2")], [Key("a","1","2"), Key("b","2","1")]));
+        var cache = new ResolutionCache();
+        foreach (var worker in graph.Processes) cache.SelectSource(worker.Process, 0, SqlSource.Paste(sql));
+        using var model = new WalkthroughViewModel(new Offline(), graph, CycleList.Build(graph),
+            new Dictionary<int, KeyCandidate>(), "server", cache);
+        await model.SelectCycleAsync(0);
+        await model.CompleteAsync();
+        foreach (var pane in new[] { model.Left!, model.Right! })
+        {
+            Assert.That(pane.HeldCard.Detail, Does.Contain("INSERT").And.Contain("line 3").And.Contain("UPDATE").And.Contain("line 2"));
+            Assert.That(pane.HeldCard.Explanation!.Reason, Does.Contain("UPDATE").And.Contain("cannot confirm"));
+            Assert.That(pane.RequestedCard.Detail, Does.Contain("INSERT").And.Not.Contain("UPDATE"));
+        }
+    }
+
     private const string Read = "SELECT * FROM dbo.Stamp WHERE Id=5";
 
     private sealed class Offline : ISqlDependencyReader

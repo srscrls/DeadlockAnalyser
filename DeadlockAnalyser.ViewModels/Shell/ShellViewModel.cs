@@ -5,7 +5,7 @@ using DeadlockAnalyser.Core.Overview;
 
 namespace DeadlockAnalyser.ViewModels.Shell;
 
-public sealed class ShellViewModel(IDeadlockFileReader files)
+public sealed class ShellViewModel(IDeadlockFileReader files, IDeadlockXmlReader xmlReader)
 {
     public string Server { get; private set; } = "lpc:localhost";
     public bool AutoResolve { get; private set; }
@@ -20,6 +20,24 @@ public sealed class ShellViewModel(IDeadlockFileReader files)
     public async Task ImportFilesAsync(string[] paths, CancellationToken token)
     {
         var result = await files.ReadAsync(paths, token);
+        token.ThrowIfCancellationRequested();
+        Load(result, "lpc:localhost", false);
+    }
+
+    public async Task ImportXmlAsync(string text, CancellationToken token)
+    {
+        var result = await Task.Run(() =>
+        {
+            var xml = text.Trim().TrimStart('\uFEFF').TrimStart();
+            // Clipboard text is already decoded, regardless of the original byte encoding.
+            if (xml.StartsWith("<?xml", StringComparison.Ordinal) && xml.Length > 5 &&
+                char.IsWhiteSpace(xml[5]) && xml.IndexOf("?>", StringComparison.Ordinal) is int end && end >= 0)
+                xml = xml[(end + 2)..];
+            using var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+            var graphs = xmlReader.Read(stream, out var repaired, token);
+            var batch = ComparisonBatch.Build(graphs.Select((g, i) => ($"Clipboard graph {i + 1}", g)), token);
+            return new DeadlockImportResult(batch, repaired ? ["Closing tag repaired in memory"] : []);
+        }, token);
         token.ThrowIfCancellationRequested();
         Load(result, "lpc:localhost", false);
     }

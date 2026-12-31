@@ -36,8 +36,14 @@ public sealed class WalkthroughCardViewModel
         if (stack.Matches.TryGetValue(entry, out var match))
         {
             var source = stack.Sources[match.FrameIndex];
+            var acquisition = source.Acquisitions.FirstOrDefault(a => a.Entry == entry);
             var line = source.StatementLine(entry)?.ToString() ?? "?";
-            detail += $"   ·   {(match.Inferred ? "Likely " : "")}{match.Operation} · line {line}";
+            if (acquisition?.AlternativeUpdateLines.Length > 0)
+            {
+                var updates = string.Join(", ", acquisition.AlternativeUpdateLines.Select(n => $"UPDATE on line {n}"));
+                detail = $"Possible INSERT on line {line} or {updates}   \u00b7   {detail}";
+            }
+            else detail += $"   \u00b7   {(match.Inferred ? "Likely " : "")}{match.Operation} \u00b7 line {line}";
         }
         else if (!entry.Exchange) detail += "   ·   No matching SQL statement";
         if (entry.KeyValue != null) detail += $" · {entry.Candidate?.Note ?? item.Id}";

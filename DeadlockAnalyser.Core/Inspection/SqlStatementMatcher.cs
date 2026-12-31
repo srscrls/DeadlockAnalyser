@@ -37,7 +37,7 @@ internal static class SqlStatementMatcher
             match = candidate.Kind;
             status = match == StatementMatch.Exact
                 ? $"Exact match at line {candidate.Line} in the current definition."
-                : $"Partial match at line {line}. Captured SQL may be truncated. Verify the highlighted statement against the current definition.";
+                : $"Partial match at line {candidate.Line}. Captured SQL may be truncated. Verify the highlighted statement against the current definition.";
         }
         else
         {
@@ -85,8 +85,11 @@ internal static class SqlStatementMatcher
             var kind = StatementMatch.Exact;
             if (j != needle.Length || last != tail)
             {
-                // Only infer a suffix on the reported line with substantial prefix evidence.
-                if (first.Line != line || needle.Length < 4 || sql.HasErrors) continue;
+                if (needle.Length < 4 || sql.HasErrors) continue;
+                // A scripted header may shift line numbers. Allow one line of drift only
+                // for a long statement missing just the end of its final word.
+                if (first.Line != line && (line <= 0 || Math.Abs(first.Line - line) != 1 ||
+                    needle.Length < 10 || last != tail || j == needle.Length)) continue;
                 if (j != needle.Length && !IsTruncatedWord(needle[j], tokens[last])) continue;
                 kind = StatementMatch.Partial;
             }

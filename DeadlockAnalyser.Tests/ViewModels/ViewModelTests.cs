@@ -16,6 +16,26 @@ namespace DeadlockAnalyser.Tests.ViewModels;
 
 public class ViewModelTests
 {
+    [Test]
+    public async Task ClipboardImportKeepsPreviousGraphOnInvalidXml()
+    {
+        var reader = new DeadlockAnalyser.Infrastructure.Xml.DeadlockXmlReader();
+        var shell = new ShellViewModel(new DeadlockAnalyser.Infrastructure.FileSystem.DeadlockFileReader(reader), reader);
+        const string xml = """
+            <?xml version="1.0" encoding="utf-16"?>
+            <deadlock>
+              <victim-list><victimProcess id="p1"/></victim-list>
+              <process-list><process id="p1"/><process id="p2"/></process-list>
+              <resource-list><keylock/></resource-list>
+            </deadlock>
+            """;
+        await shell.ImportXmlAsync(xml, default);
+        var row = shell.Rows.Single();
+        Assert.That(row.Source, Does.Contain("Clipboard"));
+        Assert.ThrowsAsync<System.Xml.XmlException>(() => shell.ImportXmlAsync("<bad", default));
+        Assert.That(shell.Selected, Is.SameAs(row));
+    }
+
     private static DeadlockGraph Example(string victim = "b") => new([victim],
         [new("a", "51", null, null, null, []), new("b", "52", null, null, null, [])],
         [new("keylock", "1", "dbo.A", "PK_A", [new("a", "X", null)], [new("b", "S", "wait")]),
@@ -32,7 +52,7 @@ public class ViewModelTests
     {
         var graph = Example();
         var result = new DeadlockImportResult(ComparisonBatch.Build([("one", graph), ("two", graph)]), ["first", "second"]);
-        var shell = new ShellViewModel(new Files(result));
+        var shell = new ShellViewModel(new Files(result), new DeadlockAnalyser.Infrastructure.Xml.DeadlockXmlReader());
         shell.Load(result, "other", true);
         await shell.ImportFilesAsync(["one", "two"], CancellationToken.None);
         Assert.That(shell.AutoResolve, Is.False);
@@ -50,7 +70,7 @@ public class ViewModelTests
     public void CancelledImportLeavesActiveSelectionIntact()
     {
         var result = new DeadlockImportResult(ComparisonBatch.Build([("one", Example())]), []);
-        var shell = new ShellViewModel(new Files(result));
+        var shell = new ShellViewModel(new Files(result), new DeadlockAnalyser.Infrastructure.Xml.DeadlockXmlReader());
         shell.Load(result, "other", true);
         var before = shell.Selected;
         Assert.ThrowsAsync<OperationCanceledException>(() => shell.ImportFilesAsync(["two"], new(true)));

@@ -19,6 +19,17 @@ internal static class LockAcquisitionDetector
                 Line = firstLine - 1 + a.Line,
                 End = sql.Recovered ? sql.Text.Length : a.End
             }));
+        // Keep competing UPDATEs visible without dropping the active INSERT from the walkthrough.
+        foreach (var insert in acquisitions.Where(a => a.ActiveInsert).ToArray())
+        {
+            var earlier = acquisitions.Where(a => a.Entry == insert.Entry && a.Start < start).ToArray();
+            if (earlier.Length == 0 || earlier.Any(a => a.Operation != "UPDATE")) continue;
+            acquisitions[acquisitions.IndexOf(insert)] = insert with
+            {
+                AlternativeUpdateLines = earlier.Select(a => a.Line).Order().ToArray()
+            };
+            acquisitions.RemoveAll(a => a.Entry == insert.Entry && a.Start < start);
+        }
         return acquisitions;
     }
 
@@ -43,20 +54,35 @@ internal static class LockAcquisitionDetector
 
     private static IEnumerable<LockAcquisition> ActiveKeyLocks(TSqlStatement statement, LockEntry[] locks)
     {
+        if (statement is InsertStatement write && write.InsertSpecification.Target is NamedTableReference destination)
+        {
+            foreach (var held in locks.Where(e => !e.Pending && e.Mode == "X"))
+            {
+                var key = held.Resource.Resource;
+                if (key.Type != "keylock" || key.ObjectName is not { } name ||
+                    !SqlObjectNameMatcher.Matches(destination.SchemaObject.Identifiers.Select(id => id.Value), name)) continue;
+                if (locks.Any(w => w.Link.Role == "Waiter" && w.Mode == "X" && w.Number != held.Number &&
+                    w.Link.Request.ProcessId == held.Link.Request.ProcessId &&
+                    w.Resource.Resource is { Type: "keylock" } other &&
+                    SqlObjectNameMatcher.SameObject(other.ObjectName, name) &&
+                    other.IndexName == key.IndexName &&
+                    other.Attributes.GetValueOrDefault("dbid") == key.Attributes.GetValueOrDefault("dbid") &&
+                    other.Attributes.GetValueOrDefault("hobtid") == key.Attributes.GetValueOrDefault("hobtid")))
+                    yield return new(held, statement.StartOffset, statement.StartOffset + statement.FragmentLength,
+                        statement.StartLine, "INSERT") { ActiveInsert = true };
+            }
+        }
+
         var tables = new TableReferences();
         string operation;
         string mode;
         switch (statement)
         {
-            case UpdateStatement update when update.UpdateSpecification.Target is NamedTableReference target:
+            case UpdateStatement update:
                 operation = "UPDATE";
                 mode = "X";
-                update.UpdateSpecification.FromClause?.Accept(tables);
-                var aliases = tables.Named.Where(t => target.SchemaObject.Identifiers.Count == 1 &&
-                    string.Equals(t.Alias?.Value, target.SchemaObject.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)).ToArray();
-                if (aliases.Length > 1) yield break;
-                tables.Tables.Clear();
-                tables.Tables.Add(aliases.SingleOrDefault()?.SchemaObject ?? target.SchemaObject);
+                if (UpdateTarget(update) is not { } resolved) yield break;
+                tables.Tables.Add(resolved.SchemaObject);
                 break;
             case InsertStatement insert when insert.InsertSpecification.InsertSource is SelectInsertSource select:
                 operation = "INSERT";
@@ -89,6 +115,17 @@ internal static class LockAcquisitionDetector
         }
     }
 
+    private static NamedTableReference? UpdateTarget(UpdateStatement update)
+    {
+        if (update.UpdateSpecification.Target is not NamedTableReference target) return null;
+        if (target.SchemaObject.Identifiers.Count != 1) return target;
+        var tables = new TableReferences();
+        update.UpdateSpecification.FromClause?.Accept(tables);
+        var aliases = tables.Named.Where(t => string.Equals(t.Alias?.Value,
+            target.SchemaObject.BaseIdentifier.Value, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return aliases.Length > 1 ? null : aliases.SingleOrDefault() ?? target;
+    }
+
     private static List<LockAcquisition> FindAcquisitions(TableReferences visitor, int start, LockEntry[] locks)
     {
         var result = new List<LockAcquisition>();
@@ -106,7 +143,7 @@ internal static class LockAcquisitionDetector
             {
                 var (operation, target) = statement switch
                 {
-                    UpdateStatement u => ("UPDATE", u.UpdateSpecification.Target),
+                    UpdateStatement u => ("UPDATE", UpdateTarget(u)),
                     InsertStatement i => ("INSERT", i.InsertSpecification.Target),
                     DeleteStatement d => ("DELETE", d.DeleteSpecification.Target),
                     MergeStatement m => ("MERGE", m.MergeSpecification.Target),

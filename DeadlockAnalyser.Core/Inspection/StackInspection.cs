@@ -63,7 +63,9 @@ public sealed class StackInspection
                 .Select(c => c.Acquisition).ToArray();
             var source = Sources[i] = Sources[i] with { Acquisitions = unique };
             foreach (var a in unique)
-                Matches[a.Entry] = new(i, a.Operation, $"Likely acquisition on line {a.Line}", source.Text[a.Start..a.End].Trim(), true);
+                Matches[a.Entry] = new(i, a.Operation, a.AlternativeUpdateLines.Length > 0
+                    ? $"Possible acquisition on line {a.Line}" : $"Likely acquisition on line {a.Line}",
+                    source.Text[a.Start..a.End].Trim(), true);
         }
 
         var current = Sources[0];

@@ -85,6 +85,22 @@ public class StackInspectionTests
         Assert.Throws<InvalidOperationException>(() => target.Preview(text));
     }
 
+    [Test]
+    public void ActiveInsertKeepsAliasedUpdateAsAnAlternative()
+    {
+        const string insert = "INSERT INTO dbo.Stamp SELECT Id FROM dbo.Other WHERE Flag IS NULL";
+        const string sql = "CREATE PROC dbo.P AS\nUPDATE s SET Id=1 FROM dbo.Stamp s;\n" + insert;
+        var owner = Entry("X", "Owner");
+        var waiter = Entry("X", "Waiter") with { Number = 2 };
+        var stack = new StackInspection([new("dbo.P", "4", insert[..^1])], [sql], [owner, waiter]);
+        var acquisition = stack.Sources.Single().Acquisitions.Single();
+        Assert.That(acquisition.Line, Is.EqualTo(3));
+        Assert.That(acquisition.AlternativeUpdateLines, Is.EqualTo(new[] { 2 }));
+        Assert.That(stack.Matches[owner].Sql, Is.EqualTo(insert));
+        Assert.That(stack.Matches[owner].Inferred, Is.True);
+        Assert.That(stack.Matches[waiter].Operation, Is.EqualTo("INSERT"));
+    }
+
     private static LockEntry Entry(string mode, string role) =>
         new(1, new(new("keylock", "r", "Db.dbo.Stamp", null, [], []), []),
             new(new("p", mode, null), role, null, null));
@@ -101,6 +117,8 @@ public class StackInspectionTests
         Assert.That(sql.ObjectKind, Is.EqualTo(kind));
     }
 
+    [TestCase("INSERT INTO dbo.Stamp SELECT Id FROM dbo.Other", "X", "INSERT", 1)]
+    [TestCase("INSERT INTO dbo.Stamp VALUES (1), (2)", "X", "INSERT", 1)]
     [TestCase("UPDATE o SET Id=2 FROM dbo.Stamp o JOIN @ids i ON i.Id=o.Id", "X", "UPDATE", 1)]
     [TestCase("INSERT INTO dbo.Log SELECT (SELECT Id FROM Stamp WHERE Id=p.Id) FROM Stamp p", "S", "INSERT", 2)]
     public void ActiveStatementCanOwnAndRequestDifferentKeys(string sql, string mode, string operation, int references)
@@ -120,6 +138,7 @@ public class StackInspectionTests
 
     [TestCase("UPDATE o SET Id=1 FROM dbo.Other o JOIN dbo.Stamp s ON s.Id=o.Id", "X")]
     [TestCase("INSERT INTO dbo.Stamp SELECT Id FROM dbo.Other", "S")]
+    [TestCase("INSERT INTO dbo.Other SELECT Id FROM dbo.Stamp", "X")]
     [TestCase("SELECT * FROM dbo.Stamp", "X")]
     public void DoesNotTreatAnUnrelatedReadOrWriteAsTheHeldLock(string sql, string mode)
     {

@@ -21,6 +21,9 @@ public sealed class LockDetailsViewModel
         stack.Matches.TryGetValue(entry, out var match);
         Heading = entry.Exchange ? "Why this exchange?" : "Why this lock?";
         Reason = LockExplanation.Reason(entry, match);
+        if (match != null && stack.Sources[match.FrameIndex].Acquisitions
+            .FirstOrDefault(a => a.Entry == entry && a.ActiveInsert) is { } insert)
+            Reason = insert.Summary + " " + Reason;
         if (stack.TransactionReason(entry) is { } context) Reason = context + " " + Reason;
         ModesTitle = $"Typical modes · {match?.Operation}";
         Modes = match?.TypicalModes.Select(m => KeyValuePair.Create(m.Mode, m.Purpose)).ToArray() ?? [];

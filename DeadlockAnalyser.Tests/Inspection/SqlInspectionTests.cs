@@ -7,6 +7,21 @@ namespace DeadlockAnalyser.Tests.Inspection;
 
 public class SqlInspectionTests
 {
+    [TestCase("3", StatementMatch.Partial)]
+    [TestCase("4", StatementMatch.Unverified)]
+    public void HandlesOneLineShiftForLongTruncatedFinalWord(string line, StatementMatch expected)
+    {
+        const string statement = "INSERT INTO dbo.A (Id) SELECT Id FROM dbo.B WHERE Id IS NULL";
+        var sql = "CREATE PROC dbo.P AS\n/*Release*/" + statement + ";";
+        var result = SqlInspection.Create(new("dbo.P", line, statement[..^1]), sql, []);
+        Assert.That(result.Match, Is.EqualTo(expected));
+        if (expected == StatementMatch.Partial)
+        {
+            Assert.That(result.Status, Does.Contain("line 2"));
+            Assert.That(sql[result.Start..result.End], Is.EqualTo(statement));
+        }
+    }
+
     private static LockEntry Key(string mode = "X", string role = "Owner")
     {
         var key = new Resource("keylock", "r", "Db.dbo.Orders", "PK_Orders", [], []);

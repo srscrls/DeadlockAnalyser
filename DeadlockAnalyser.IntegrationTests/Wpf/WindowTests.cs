@@ -56,7 +56,7 @@ public class WindowTests : IntegrationFixture
     public void CancelledFileImportPreservesSelectionAndLateCompletionCannotReplaceRetry()
     {
         var reader = new DeferredFiles();
-        var model = new ViewModels.Shell.ShellViewModel(reader);
+        var model = new ViewModels.Shell.ShellViewModel(reader, Get<IDeadlockXmlReader>());
         var window = new MainWindow(model, Get<IFilePicker>(), Get<IDialogService>(), Get<LockOverview>());
         var graph = Read(Example).Single();
         DeadlockImportResult Batch(string source) => new(ComparisonBatch.Build([(source, graph)]), []);
