@@ -1,4 +1,6 @@
 using DeadlockAnalyser.Core.Models;
+using DeadlockAnalyser.Core.Overview;
+using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.Core.Resources.Keys;
 using DeadlockAnalyser.Core.Resources;
 using DeadlockAnalyser.Core.Sources;
@@ -24,27 +26,72 @@ public sealed class ResolutionCache
 
     // Each parsed participant belongs to one report. SPIDs and XML process IDs can repeat across imports.
     private readonly Dictionary<Participant, Dictionary<int, SqlSource>> choices = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Participant, Dictionary<int, SqlSource>> shared = new(ReferenceEqualityComparer.Instance);
+    private sealed record SharedSource(Participant Owner, int Frame, SqlSource Source);
+    private readonly Dictionary<Participant, Dictionary<int, SharedSource>> shared = new(ReferenceEqualityComparer.Instance);
 
     public SqlSource? SelectedSource(Participant participant, int frame) =>
         choices.GetValueOrDefault(participant)?.GetValueOrDefault(frame) ??
-        shared.GetValueOrDefault(participant)?.GetValueOrDefault(frame);
+        shared.GetValueOrDefault(participant)?.GetValueOrDefault(frame)?.Source;
 
     // An explicit choice (including captured SQL) always wins over another worker's definition.
-    public bool ShareSource(Participant participant, int frame, SqlSource? source)
+    private bool ShareSource(Participant participant, int frame, Participant owner, int index, SqlSource? source)
     {
-        if (choices.GetValueOrDefault(participant)?.ContainsKey(frame) == true ||
-            SelectedSource(participant, frame) == source) return false;
+        if (choices.GetValueOrDefault(participant)?.ContainsKey(frame) == true) return false;
+        var previous = shared.GetValueOrDefault(participant)?.GetValueOrDefault(frame);
+        if (source == null)
+        {
+            // Resetting one worker must not revoke a definition supplied by another worker.
+            if (previous == null || !ReferenceEquals(previous.Owner, owner) || previous.Frame != index) return false;
+            return shared[participant].Remove(frame);
+        }
         if (!shared.TryGetValue(participant, out var frames)) shared[participant] = frames = [];
-        if (source == null) frames.Remove(frame);
-        else frames[frame] = source;
-        return true;
+        frames[frame] = new(owner, index, source);
+        return previous?.Source != source;
     }
 
     public void SelectSource(Participant participant, int frame, SqlSource source)
     {
         if (!choices.TryGetValue(participant, out var frames)) choices[participant] = frames = [];
         frames[frame] = source;
+        shared.GetValueOrDefault(participant)?.Remove(frame);
+        if ((uint)frame < participant.Frames.Length && ProcedureAddress.Named(participant.Frames[frame]))
+        {
+            pending.RemoveAll(item => ReferenceEquals(item.Process, participant) && item.Frame == frame);
+            pending.Add((participant, frame));
+        }
+    }
+
+    private readonly List<(Participant Process, int Frame)> pending = [];
+
+    // A batch can contain unrelated reports with identical procedure names and SPIDs.
+    // Apply only new choices from this graph, in selection order.
+    public HashSet<Participant> ShareProcedures(GraphDetails graph)
+    {
+        var changed = new HashSet<Participant>(ReferenceEqualityComparer.Instance);
+        if (pending.Count == 0) return changed;
+        var workers = graph.Processes.ToDictionary<ProcessDetails, Participant>(w => w.Process, ReferenceEqualityComparer.Instance);
+        foreach (var (process, index) in pending)
+        {
+            if (!workers.TryGetValue(process, out var worker)) continue;
+            var frame = process.Frames[index];
+            var address = ProcedureAddress.Address(worker, frame);
+            if (address.Database.Length == 0) continue;
+            var source = choices[process][index];
+            var definition = ProcedureAddress.DefinesProcedure(source, address.Schema, address.Name) ? source : null;
+            foreach (var peer in graph.Processes)
+            {
+                for (int i = 0; i < peer.Process.Frames.Length; i++)
+                {
+                    var other = peer.Process.Frames[i];
+                    if (SqlObjectNameMatcher.SameObject(frame.Procedure, other.Procedure) &&
+                        ProcedureAddress.Address(peer, other) == address &&
+                        ShareSource(peer.Process, i, process, index, definition))
+                        changed.Add(peer.Process);
+                }
+            }
+        }
+        pending.RemoveAll(item => workers.ContainsKey(item.Process));
+        return changed;
     }
 
     private readonly Dictionary<Participant, Dictionary<string, SqlSource>> dependencies = new(ReferenceEqualityComparer.Instance);

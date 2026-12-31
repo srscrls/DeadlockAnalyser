@@ -64,7 +64,10 @@ public partial class MainWindow : Window
         var row = LockRow.Build(model.Details, keyValues: keys)
             .First(r => ReferenceEquals(r.Worker.Process, worker.Process));
         if (dialogs.InspectSql(this, row, server, procedureFrame, Overview.Cache))
+        {
+            Overview.Cache.ShareProcedures(model.Details);
             Overview.RefreshStatements();
+        }
     }
 
     private void InspectResource(ResourceDetails item)

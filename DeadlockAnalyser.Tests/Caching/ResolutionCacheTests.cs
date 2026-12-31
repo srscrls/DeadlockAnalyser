@@ -10,6 +10,30 @@ namespace DeadlockAnalyser.Tests.Caching;
 public class ResolutionCacheTests
 {
     [Test]
+    public void SharingStaysWithinReportAndPreservesExplicitChoices()
+    {
+        Participant Worker(string id) => new(id, id, null, null, null, [new("Db.dbo.P", "1", "SELECT 1")]);
+        var a = Worker("1");
+        var b = Worker("2");
+        var c = Worker("3");
+        var other = a with { };
+        var cache = new ResolutionCache();
+        var graph = new GraphDetails(new([], [a, b, c], []));
+        var source = SqlSource.FromFile("P.sql", "CREATE PROC dbo.P AS SELECT 1");
+        cache.SelectSource(a, 0, source);
+        cache.ShareProcedures(new GraphDetails(new([], [other], [])));
+        Assert.That(cache.SelectedSource(other, 0), Is.Null);
+        cache.ShareProcedures(graph);
+        cache.SelectSource(b, 0, SqlSource.Captured);
+        cache.ShareProcedures(graph);
+        Assert.That(cache.SelectedSource(c, 0), Is.SameAs(source));
+        cache.SelectSource(a, 0, SqlSource.Paste("CREATE PROC dbo.P AS SELECT 2"));
+        cache.ShareProcedures(graph);
+        Assert.That(cache.SelectedSource(b, 0), Is.SameAs(SqlSource.Captured));
+        Assert.That(cache.SelectedSource(c, 0)!.Definition, Does.EndWith("SELECT 2"));
+    }
+
+    [Test]
     public void OverridesFollowTheParticipantAndFrameAcrossViews()
     {
         var first = new Participant("p", "51", null, null, null, [new("dbo.P", "1", "SELECT 1")]);

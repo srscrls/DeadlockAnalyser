@@ -35,6 +35,30 @@ public class WalkthroughViewModelTests
         }
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task InspectorSelectionIsSharedBeforeFirstWalkthroughStep(bool file)
+    {
+        const string sql = "CREATE PROC dbo.P AS SELECT 1";
+        var source = file ? SqlSource.FromFile("P.sql", sql) : SqlSource.Paste(sql);
+        Participant Worker(string id) => new(id, id, null, null, null, [new("Db.dbo.P", "1", "SELECT 1")]);
+        var graph = new GraphDetails(new(["142"], [Worker("142"), Worker("94")], [
+            new("keylock", "r1", "Db.dbo.Stamp", "IX", [new("142", "X", null)], [new("94", "S", "wait")]),
+            new("keylock", "r2", "Db.dbo.Stamp", "IX", [new("94", "X", null)], [new("142", "S", "wait")])]));
+        var cache = new ResolutionCache();
+        var row = LockRow.Build(graph).Single(r => r.Worker.Process.Spid == "142");
+        using (var inspector = new DeadlockAnalyser.ViewModels.Inspection.SqlInspectorViewModel(new Offline(), row, "", 0, cache))
+        {
+            cache.SelectSource(row.Worker.Process, 0, source);
+            await inspector.RefreshAsync(true);
+        }
+        using var model = new WalkthroughViewModel(new Offline(), graph, CycleList.Build(graph),
+            new Dictionary<int, KeyCandidate>(), "", cache);
+        await model.SelectCycleAsync(0);
+        var peer = new[] { model.Left!, model.Right! }.Single(p => p.Row.Worker.Process.Spid == "94");
+        Assert.That(peer.Inspection.Sources[0], Is.SameAs(source));
+    }
+
     private const string Read = "SELECT * FROM dbo.Stamp WHERE Id=5";
 
     private sealed class Offline : ISqlDependencyReader

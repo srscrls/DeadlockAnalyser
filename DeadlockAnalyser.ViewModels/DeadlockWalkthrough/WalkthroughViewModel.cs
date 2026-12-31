@@ -6,8 +6,6 @@ using DeadlockAnalyser.Core.Inspection;
 using DeadlockAnalyser.Core.Interfaces;
 using DeadlockAnalyser.Core.Overview;
 using DeadlockAnalyser.Core.Resources.Keys;
-using DeadlockAnalyser.Core.Sources;
-using DeadlockAnalyser.Core.Sql;
 using DeadlockAnalyser.ViewModels.Inspection;
 
 namespace DeadlockAnalyser.ViewModels.DeadlockWalkthrough;
@@ -41,6 +39,7 @@ public sealed class WalkthroughViewModel(ISqlDependencyReader dependencies, Grap
     {
         if ((uint)index >= Cycles.Length) return Task.CompletedTask;
         inspections.Reset();
+        cache.ShareProcedures(graph);
         rows = LockRow.Build(graph, cycles.Paths[index], keys);
         sequence = new(rows);
         Subtitle = $"{rows[0].Worker.Database ?? "SQL Server"}   /   Reconstructed sequence" +
@@ -58,33 +57,10 @@ public sealed class WalkthroughViewModel(ISqlDependencyReader dependencies, Grap
         if (pane != Left && pane != Right) return Task.CompletedTask;
         SourceChanged = true;
         inspections.Invalidate(pane.Row);
-        // The inspector can edit several frames before returning to the walkthrough.
-        for (int index = 0; index < pane.Row.Worker.Process.Frames.Length; index++)
-            ShareProcedure(pane, index);
-        return MoveAsync(Position, true);
-    }
-
-    private void ShareProcedure(WalkthroughPaneViewModel pane, int index)
-    {
-        var worker = pane.Row.Worker;
-        var frame = worker.Process.Frames[index];
-        if (!ProcedureAddress.Named(frame)) return;
-        var source = cache.SelectedSource(worker.Process, index);
-        if (source == null || source == pane.Inspection.Sources[index]) return;
-        var address = ProcedureAddress.Address(worker, frame);
-        if (address.Database.Length == 0) return;
-        var definition = ProcedureAddress.DefinesProcedure(source, address.Schema, address.Name) ? source : null;
+        var changed = cache.ShareProcedures(graph);
         foreach (var row in rows)
-        {
-            var process = row.Worker.Process;
-            for (int i = 0; i < process.Frames.Length; i++)
-            {
-                var other = process.Frames[i];
-                if (SqlObjectNameMatcher.SameObject(frame.Procedure, other.Procedure) &&
-                    ProcedureAddress.Address(row.Worker, other) == address && cache.ShareSource(process, i, definition))
-                    inspections.Invalidate(row);
-            }
-        }
+            if (changed.Contains(row.Worker.Process)) inspections.Invalidate(row);
+        return MoveAsync(Position, true);
     }
 
     public async Task MoveAsync(int index, bool preserveFrames = false)
